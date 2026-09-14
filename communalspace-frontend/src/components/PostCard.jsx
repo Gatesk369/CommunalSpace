@@ -8,6 +8,7 @@ import {
   X,
 } from "lucide-react";
 import { toggleLike } from "../api/posts";
+import CommentSection from "./CommentSection";
 
 export default function PostCard({
   id,
@@ -20,11 +21,14 @@ export default function PostCard({
   commentCount = 0,
   isBusiness = false,
   userHasLiked = false,
+  currentUserId = null,
 }) {
   const [liked, setLiked] = useState(userHasLiked);
   const [count, setCount] = useState(likeCount);
   const [mediaIndex, setMediaIndex] = useState(0);
   const [lightboxOpen, setLightboxOpen] = useState(false);
+  const [commentsOpen, setCommentsOpen] = useState(false);
+  const [commentTotal, setCommentTotal] = useState(commentCount);
 
   const hasMultiple = media.length > 1;
 
@@ -54,6 +58,7 @@ export default function PostCard({
     }
 
     document.addEventListener("keydown", handleKeyDown);
+
     return () => document.removeEventListener("keydown", handleKeyDown);
   }, [lightboxOpen, goNext, goPrev]);
 
@@ -78,15 +83,18 @@ export default function PostCard({
     <div className="bg-white border-2 border-cs-line rounded-3xl p-5 mb-6">
       <div className="flex items-center gap-3 mb-4">
         <div className="w-11 h-11 rounded-full bg-cs-magenta flex-shrink-0" />
+
         <div>
           <div className="flex items-center gap-2">
             <span className="font-bold text-sm text-cs-ink">{authorName}</span>
+
             {isBusiness && (
               <span className="text-[10px] font-extrabold uppercase tracking-wide bg-[linear-gradient(120deg,theme(colors.cs-magenta),theme(colors.cs-purple))] text-white px-2 py-0.5 rounded-full">
                 Business
               </span>
             )}
           </div>
+
           <span className="text-xs text-cs-muted">
             {community} · {timeAgo}
           </span>
@@ -122,12 +130,14 @@ export default function PostCard({
               >
                 <ChevronLeft size={18} />
               </button>
+
               <button
                 onClick={goNext}
                 className="absolute right-2 top-1/2 -translate-y-1/2 bg-black/50 text-white rounded-full p-1.5 hover:bg-black/70"
               >
                 <ChevronRight size={18} />
               </button>
+
               <div className="absolute bottom-2 left-1/2 -translate-x-1/2 flex gap-1.5">
                 {media.map((_, i) => (
                   <button
@@ -162,11 +172,30 @@ export default function PostCard({
           <Heart size={15} fill={liked ? "currentColor" : "none"} />
           {count}
         </motion.button>
-        <button className="flex items-center gap-1.5 border-2 border-cs-line rounded-full px-4 py-1.5 text-sm font-semibold text-cs-muted">
+
+        <button
+          onClick={() => setCommentsOpen((prev) => !prev)}
+          className={`flex items-center gap-1.5 border-2 rounded-full px-4 py-1.5 text-sm font-semibold transition-colors ${
+            commentsOpen
+              ? "border-cs-orange text-cs-orange"
+              : "border-cs-line text-cs-muted"
+          }`}
+        >
           <MessageCircle size={15} />
-          {commentCount}
+          {commentTotal}
         </button>
       </div>
+
+      {commentsOpen && (
+        <CommentSection
+          postId={id}
+          currentUserId={currentUserId}
+          onCommentAdded={(delta = 1) =>
+            setCommentTotal((prev) => prev + delta)
+          }
+          autoFocus
+        />
+      )}
 
       <AnimatePresence>
         {lightboxOpen && (
@@ -211,6 +240,7 @@ export default function PostCard({
                   >
                     <ChevronLeft size={32} />
                   </button>
+
                   <button
                     onClick={goNext}
                     className="absolute right-0 translate-x-16 top-1/2 -translate-y-1/2 text-white/80 hover:text-white"

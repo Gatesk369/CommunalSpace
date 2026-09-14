@@ -35,6 +35,11 @@ class PostCursorPagination(CursorPagination):
     ordering = "-created_at"
 
 
+class CommentCursorPagination(CursorPagination):
+    page_size = 5
+    ordering = "created_at"
+
+
 class PostCreateView(APIView):
     permission_classes = [IsAuthenticated]
 
@@ -312,6 +317,7 @@ class PostLikeView(APIView):
 
 class PostCommentsView(APIView):
     permission_classes = [IsAuthenticated]
+    pagination_class = CommentCursorPagination
 
     def get(self, request, pk):
         try:
@@ -335,14 +341,12 @@ class PostCommentsView(APIView):
             .order_by("created_at")
         )
 
-        serializer = CommentSerializer(
-            comments, many=True, context={"request": request}
-        )
+        paginator = self.pagination_class()
+        page = paginator.paginate_queryset(comments, request)
 
-        return Response(
-            serializer.data,
-            status=status.HTTP_200_OK,
-        )
+        serializer = CommentSerializer(page, many=True, context={"request": request})
+
+        return paginator.get_paginated_response(serializer.data)
 
 
 class CommentCreateView(APIView):
@@ -511,6 +515,82 @@ class CommentLikeView(APIView):
             },
             status=status.HTTP_201_CREATED,
         )
+
+
+class CommentRepliesView(APIView):
+    permission_classes = [IsAuthenticated]
+    pagination_class = CommentCursorPagination
+
+    def get(self, request, pk):
+        try:
+            comment = Comment.objects.get(
+                pk=pk,
+                is_active=True,
+                post__status=Post.ACTIVE,
+            )
+        except Comment.DoesNotExist:
+            return Response(
+                {"detail": "Comment not found."},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+
+        replies = (
+            Comment.objects.filter(parent=comment, is_active=True)
+            .select_related("author")
+            .annotate(
+                like_count=Count("likes", distinct=True),
+                reply_count=Count("replies", distinct=True),
+            )
+            .order_by("created_at")
+        )
+
+        paginator = self.pagination_class()
+        page = paginator.paginate_queryset(replies, request)
+
+        serializer = CommentSerializer(page, many=True, context={"request": request})
+
+        return paginator.get_paginated_response(serializer.data)
+
+
+class CommentUpdateView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def patch(self, request, pk):
+        try:
+            comment = Comment.objects.get(pk=pk)
+        except Comment.DoesNotExist:
+            return Response(
+                {"detail": "Comment not found."},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+
+        if comment.author != request.user:
+            return Response(
+                {"detail": "You can only edit your own comments."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        if not comment.is_active:
+            return Response(
+                {"detail": "This comment cannot be edited."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        serializer = CommentSerializer(
+            comment,
+            data=request.data,
+            partial=True,
+            context={"request": request},
+        )
+
+        if serializer.is_valid():
+            comment = serializer.save()
+            return Response(
+                CommentSerializer(comment, context={"request": request}).data,
+                status=status.HTTP_200_OK,
+            )
+
+        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
 
 class PostListView(APIView):

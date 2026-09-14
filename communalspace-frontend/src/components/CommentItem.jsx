@@ -1,0 +1,445 @@
+import { useState, useRef, useEffect } from "react";
+import { motion } from "motion/react";
+import {
+  getReplies,
+  createReply,
+  toggleCommentLike,
+  updateComment,
+  deleteComment,
+} from "../api/comments";
+import { extractCursor } from "../utils/pagination";
+import { formatTimeAgo } from "../utils/time";
+
+function EditableTextarea({ value, onChange, onSubmit, onCancel, submitting }) {
+  const ref = useRef(null);
+
+  useEffect(() => {
+    const textarea = ref.current;
+
+    if (textarea) {
+      textarea.style.height = "auto";
+      textarea.style.height = `${textarea.scrollHeight}px`;
+    }
+  }, []);
+
+  function handleChange(e) {
+    onChange(e.target.value);
+
+    const textarea = ref.current;
+
+    if (textarea) {
+      textarea.style.height = "auto";
+      textarea.style.height = `${textarea.scrollHeight}px`;
+    }
+  }
+
+  return (
+    <div className="flex items-end gap-2 mt-1 min-w-0">
+      <textarea
+        ref={ref}
+        value={value}
+        onChange={handleChange}
+        rows={1}
+        autoFocus
+        className="flex-1 min-w-0 text-xs border-2 border-cs-orange rounded-2xl px-3 py-1.5 outline-none resize-none overflow-hidden bg-transparent"
+      />
+
+      <button
+        onClick={onSubmit}
+        disabled={submitting || !value.trim()}
+        className="text-xs font-bold text-cs-orange disabled:opacity-40 flex-shrink-0"
+      >
+        Save
+      </button>
+
+      <button
+        onClick={onCancel}
+        className="text-xs font-semibold text-cs-muted flex-shrink-0"
+      >
+        Cancel
+      </button>
+    </div>
+  );
+}
+
+export default function CommentItem({
+  comment,
+  currentUserId,
+  onReplyAdded,
+  onCommentChanged,
+  onCommentDeleted,
+}) {
+  const isOwn = currentUserId != null && comment.author === currentUserId;
+
+  const [liked, setLiked] = useState(comment.user_has_liked);
+  const [likeCount, setLikeCount] = useState(comment.like_count);
+
+  const [repliesOpen, setRepliesOpen] = useState(false);
+  const [replies, setReplies] = useState([]);
+  const [repliesLoaded, setRepliesLoaded] = useState(false);
+  const [repliesNextCursor, setRepliesNextCursor] = useState(null);
+  const [loadingReplies, setLoadingReplies] = useState(false);
+
+  const [replyBoxOpen, setReplyBoxOpen] = useState(false);
+  const [replyText, setReplyText] = useState("");
+  const [postingReply, setPostingReply] = useState(false);
+
+  const replyTextareaRef = useRef(null);
+
+  const [editing, setEditing] = useState(false);
+  const [editText, setEditText] = useState(comment.content);
+  const [savingEdit, setSavingEdit] = useState(false);
+
+  const [editingReplyId, setEditingReplyId] = useState(null);
+  const [editReplyText, setEditReplyText] = useState("");
+  const [savingReplyEdit, setSavingReplyEdit] = useState(false);
+
+  async function handleToggleLike() {
+    const prevLiked = liked;
+    const prevCount = likeCount;
+
+    setLiked(!liked);
+    setLikeCount(liked ? likeCount - 1 : likeCount + 1);
+
+    try {
+      await toggleCommentLike(comment.id);
+    } catch {
+      setLiked(prevLiked);
+      setLikeCount(prevCount);
+    }
+  }
+
+  async function loadReplies() {
+    setLoadingReplies(true);
+
+    try {
+      const data = await getReplies(comment.id);
+
+      setReplies(data.results);
+      setRepliesNextCursor(extractCursor(data.next));
+      setRepliesLoaded(true);
+    } finally {
+      setLoadingReplies(false);
+    }
+  }
+
+  async function loadMoreReplies() {
+    if (!repliesNextCursor) return;
+
+    setLoadingReplies(true);
+
+    try {
+      const data = await getReplies(comment.id, repliesNextCursor);
+
+      setReplies((prev) => [...prev, ...data.results]);
+      setRepliesNextCursor(extractCursor(data.next));
+    } finally {
+      setLoadingReplies(false);
+    }
+  }
+
+  function handleToggleReplies() {
+    if (!repliesOpen && !repliesLoaded) {
+      loadReplies();
+    }
+
+    setRepliesOpen((prev) => !prev);
+  }
+
+  function handleReplyChange(e) {
+    setReplyText(e.target.value);
+
+    const textarea = replyTextareaRef.current;
+
+    if (textarea) {
+      textarea.style.height = "auto";
+      textarea.style.height = `${textarea.scrollHeight}px`;
+    }
+  }
+
+  function handleOpenReplyBox() {
+    setReplyBoxOpen(true);
+
+    // Wait for the textarea to be rendered, then focus it.
+    setTimeout(() => {
+      replyTextareaRef.current?.focus();
+    }, 0);
+  }
+
+  async function handleSubmitReply() {
+    if (!replyText.trim() || postingReply) return;
+
+    setPostingReply(true);
+
+    try {
+      const newReply = await createReply(comment.id, replyText);
+
+      setReplies((prev) => [...prev, newReply]);
+      setReplyText("");
+
+      if (replyTextareaRef.current) {
+        replyTextareaRef.current.style.height = "auto";
+      }
+
+      setReplyBoxOpen(false);
+      setRepliesOpen(true);
+      setRepliesLoaded(true);
+
+      onReplyAdded?.();
+    } finally {
+      setPostingReply(false);
+    }
+  }
+
+  async function handleSaveEdit() {
+    if (!editText.trim() || savingEdit) return;
+
+    setSavingEdit(true);
+
+    try {
+      const updated = await updateComment(comment.id, editText);
+
+      onCommentChanged?.(updated);
+      setEditing(false);
+    } finally {
+      setSavingEdit(false);
+    }
+  }
+
+  async function handleDelete() {
+    try {
+      await deleteComment(comment.id);
+      onCommentDeleted?.(comment.id);
+    } catch {
+      // Leave the comment in place if deletion failed.
+    }
+  }
+
+  function startEditingReply(reply) {
+    setEditingReplyId(reply.id);
+    setEditReplyText(reply.content);
+  }
+
+  async function handleSaveReplyEdit(replyId) {
+    if (!editReplyText.trim() || savingReplyEdit) return;
+
+    setSavingReplyEdit(true);
+
+    try {
+      const updated = await updateComment(replyId, editReplyText);
+
+      setReplies((prev) =>
+        prev.map((reply) => (reply.id === replyId ? updated : reply)),
+      );
+
+      setEditingReplyId(null);
+    } finally {
+      setSavingReplyEdit(false);
+    }
+  }
+
+  async function handleDeleteReply(replyId) {
+    try {
+      await deleteComment(replyId);
+
+      setReplies((prev) => prev.filter((reply) => reply.id !== replyId));
+
+      onReplyAdded?.(-1);
+    } catch {
+      // Leave the reply in place if deletion failed.
+    }
+  }
+
+  return (
+    <div className="py-3 border-b border-cs-line last:border-b-0 min-w-0">
+      <div className="flex items-start gap-2.5 min-w-0">
+        {/* Comment avatar */}
+        <div className="w-8 h-8 rounded-full bg-cs-magenta flex-shrink-0" />
+
+        {/* Comment content */}
+        <div className="flex-1 min-w-0 max-w-full">
+          {editing ? (
+            <EditableTextarea
+              value={editText}
+              onChange={setEditText}
+              onSubmit={handleSaveEdit}
+              onCancel={() => {
+                setEditing(false);
+                setEditText(comment.content);
+              }}
+              submitting={savingEdit}
+            />
+          ) : (
+            <div className="w-full max-w-full min-w-0 overflow-hidden bg-cs-bg rounded-2xl px-3 py-2">
+              <span className="text-xs font-bold text-cs-ink block">
+                {comment.author_name}
+              </span>
+
+              <p className="text-sm text-cs-ink whitespace-pre-wrap break-words">
+                {comment.content}
+              </p>
+            </div>
+          )}
+
+          {/* Comment actions */}
+          <div className="flex items-center gap-3 mt-1 pl-1 min-w-0">
+            <span className="text-[11px] text-cs-muted">
+              {formatTimeAgo(comment.created_at)}
+            </span>
+
+            <button
+              onClick={handleToggleLike}
+              className={`text-[11px] font-semibold ${
+                liked ? "text-cs-red" : "text-cs-muted"
+              }`}
+            >
+              Like{likeCount > 0 ? ` (${likeCount})` : ""}
+            </button>
+
+            <button
+              onClick={handleOpenReplyBox}
+              className="text-[11px] font-semibold text-cs-muted"
+            >
+              Reply
+            </button>
+
+            {isOwn && !editing && (
+              <>
+                <button
+                  onClick={() => setEditing(true)}
+                  className="text-[11px] font-semibold text-cs-muted"
+                >
+                  Edit
+                </button>
+
+                <button
+                  onClick={handleDelete}
+                  className="text-[11px] font-semibold text-cs-red"
+                >
+                  Delete
+                </button>
+              </>
+            )}
+          </div>
+
+          {/* Reply input */}
+          {replyBoxOpen && (
+            <div className="flex items-end gap-2 mt-2 min-w-0">
+              <textarea
+                ref={replyTextareaRef}
+                value={replyText}
+                onChange={handleReplyChange}
+                placeholder={`Reply to ${comment.author_name}...`}
+                rows={1}
+                className="flex-1 min-w-0 text-xs border-2 border-cs-line rounded-2xl px-3 py-1.5 outline-none resize-none overflow-hidden bg-transparent"
+              />
+
+              <motion.button
+                whileTap={{ scale: 0.95 }}
+                onClick={handleSubmitReply}
+                disabled={postingReply || !replyText.trim()}
+                className="text-xs font-bold text-cs-orange disabled:opacity-40 flex-shrink-0"
+              >
+                Send
+              </motion.button>
+            </div>
+          )}
+
+          {/* Replies toggle */}
+          {comment.reply_count > 0 && (
+            <button
+              onClick={handleToggleReplies}
+              className="text-[11px] font-bold text-cs-muted mt-2 block"
+            >
+              {repliesOpen
+                ? "Hide replies"
+                : `View ${comment.reply_count} repl${
+                    comment.reply_count === 1 ? "y" : "ies"
+                  }`}
+            </button>
+          )}
+
+          {/* Replies */}
+          {repliesOpen && (
+            <div className="pl-4 mt-2 border-l-2 border-cs-line flex flex-col gap-2 min-w-0 max-w-full">
+              {replies.map((reply) => {
+                const isOwnReply =
+                  currentUserId != null && reply.author === currentUserId;
+
+                const isEditingThisReply = editingReplyId === reply.id;
+
+                return (
+                  <div
+                    key={reply.id}
+                    className="flex items-start gap-2 min-w-0 max-w-full"
+                  >
+                    {/* Reply avatar */}
+                    <div className="w-6 h-6 rounded-full bg-cs-magenta flex-shrink-0" />
+
+                    {/* Reply content */}
+                    <div className="flex-1 min-w-0 max-w-full">
+                      {isEditingThisReply ? (
+                        <EditableTextarea
+                          value={editReplyText}
+                          onChange={setEditReplyText}
+                          onSubmit={() => handleSaveReplyEdit(reply.id)}
+                          onCancel={() => setEditingReplyId(null)}
+                          submitting={savingReplyEdit}
+                        />
+                      ) : (
+                        <div className="w-full max-w-full min-w-0 overflow-hidden bg-cs-bg rounded-2xl px-3 py-1.5">
+                          <span className="text-[11px] font-bold text-cs-ink block">
+                            {reply.author_name}
+                          </span>
+
+                          <p className="text-xs text-cs-ink whitespace-pre-wrap break-words">
+                            {reply.content}
+                          </p>
+                        </div>
+                      )}
+
+                      {/* Reply actions */}
+                      <div className="flex items-center gap-2 pl-1 mt-0.5">
+                        <span className="text-[10px] text-cs-muted">
+                          {formatTimeAgo(reply.created_at)}
+                        </span>
+
+                        {isOwnReply && !isEditingThisReply && (
+                          <>
+                            <button
+                              onClick={() => startEditingReply(reply)}
+                              className="text-[10px] font-semibold text-cs-muted"
+                            >
+                              Edit
+                            </button>
+
+                            <button
+                              onClick={() => handleDeleteReply(reply.id)}
+                              className="text-[10px] font-semibold text-cs-red"
+                            >
+                              Delete
+                            </button>
+                          </>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+
+              {repliesNextCursor && (
+                <button
+                  onClick={loadMoreReplies}
+                  disabled={loadingReplies}
+                  className="text-[11px] font-semibold text-cs-orange self-start"
+                >
+                  {loadingReplies ? "Loading..." : "Load more replies"}
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

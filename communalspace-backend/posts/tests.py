@@ -536,6 +536,22 @@ class PostAPITests(TestCase):
     # COMMENTS
     # ---------------------------------------------------------
 
+    def test_comments_paginate_after_five(self):
+        self.authenticate()
+
+        for i in range(7):
+            Comment.objects.create(
+                author=self.resident, post=self.post, content=f"Comment {i}"
+            )
+
+        response = self.client.get(
+            reverse("post-comments", kwargs={"pk": self.post.id})
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(response.data["results"]), 5)
+        self.assertIsNotNone(response.data["next"])
+
     def test_can_get_post_comments(self):
         self.authenticate()
 
@@ -550,7 +566,7 @@ class PostAPITests(TestCase):
         )
 
         self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertEqual(len(response.data), 1)
+        self.assertEqual(len(response.data["results"]), 1)
 
     def test_can_create_comment(self):
         self.authenticate()
@@ -626,6 +642,74 @@ class PostAPITests(TestCase):
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertFalse(Comment.objects.filter(content=content).exists())
 
+    def test_author_can_edit_own_comment(self):
+        self.authenticate()
+
+        comment = Comment.objects.create(
+            author=self.resident, post=self.post, content="Original"
+        )
+
+        response = self.client.patch(
+            reverse("comment-update", kwargs={"pk": comment.id}),
+            {"content": "Edited content"},
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        comment.refresh_from_db()
+        self.assertEqual(comment.content, "Edited content")
+
+    def test_user_cannot_edit_someone_elses_comment(self):
+        self.authenticate(self.resident_2)
+
+        comment = Comment.objects.create(
+            author=self.resident, post=self.post, content="Original"
+        )
+
+        response = self.client.patch(
+            reverse("comment-update", kwargs={"pk": comment.id}),
+            {"content": "Hacked"},
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+        comment.refresh_from_db()
+        self.assertEqual(comment.content, "Original")
+
+    def test_comment_edit_enforces_max_length(self):
+        self.authenticate()
+
+        comment = Comment.objects.create(
+            author=self.resident, post=self.post, content="Original"
+        )
+
+        response = self.client.patch(
+            reverse("comment-update", kwargs={"pk": comment.id}),
+            {"content": "a" * (Comment.CONTENT_MAX_LENGTH + 1)},
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_can_edit_a_reply(self):
+        self.authenticate()
+
+        parent = Comment.objects.create(
+            author=self.resident, post=self.post, content="Parent"
+        )
+        reply = Comment.objects.create(
+            author=self.resident,
+            post=self.post,
+            parent=parent,
+            content="Original reply",
+        )
+
+        response = self.client.patch(
+            reverse("comment-update", kwargs={"pk": reply.id}),
+            {"content": "Edited reply"},
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        reply.refresh_from_db()
+        self.assertEqual(reply.content, "Edited reply")
+
     # ---------------------------------------------------------
     # COMMENT REPLIES
     # ---------------------------------------------------------
@@ -652,6 +736,78 @@ class PostAPITests(TestCase):
         self.assertEqual(reply.post, self.post)
         self.assertEqual(reply.author, self.resident)
 
+    def test_comment_includes_author_name(self):
+        self.authenticate()
+
+        Comment.objects.create(author=self.resident, post=self.post, content="Hello")
+
+        response = self.client.get(
+            reverse("post-comments", kwargs={"pk": self.post.id})
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data["results"][0]["author_name"], "John Resident")
+
+    def test_comment_with_deleted_author_shows_fallback_name(self):
+        self.authenticate()
+
+        comment = Comment.objects.create(
+            author=self.resident, post=self.post, content="Hello"
+        )
+        comment.author = None
+        comment.save()
+
+        response = self.client.get(
+            reverse("post-comments", kwargs={"pk": self.post.id})
+        )
+
+        self.assertEqual(response.data["results"][0]["author_name"], "Deleted User")
+
+    def test_can_fetch_replies_to_a_comment(self):
+        self.authenticate()
+
+        parent = Comment.objects.create(
+            author=self.resident, post=self.post, content="Parent comment"
+        )
+        Comment.objects.create(
+            author=self.resident_2,
+            post=self.post,
+            parent=parent,
+            content="Reply one",
+        )
+
+        response = self.client.get(reverse("comment-replies", kwargs={"pk": parent.id}))
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(response.data["results"]), 1)
+        self.assertEqual(response.data["results"][0]["content"], "Reply one")
+
+    def test_replies_endpoint_excludes_inactive_replies(self):
+        self.authenticate()
+
+        parent = Comment.objects.create(
+            author=self.resident, post=self.post, content="Parent comment"
+        )
+        Comment.objects.create(
+            author=self.resident_2,
+            post=self.post,
+            parent=parent,
+            content="Removed reply",
+            is_active=False,
+        )
+
+        response = self.client.get(reverse("comment-replies", kwargs={"pk": parent.id}))
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(response.data["results"]), 0)
+
+    def test_replies_endpoint_404_for_nonexistent_comment(self):
+        self.authenticate()
+
+        response = self.client.get(reverse("comment-replies", kwargs={"pk": 99999}))
+
+        self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
+
     def test_comment_list_only_returns_top_level_comments(self):
         self.authenticate()
 
@@ -673,8 +829,8 @@ class PostAPITests(TestCase):
         )
 
         self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertEqual(len(response.data), 1)
-        self.assertEqual(response.data[0]["content"], "Parent")
+        self.assertEqual(len(response.data["results"]), 1)
+        self.assertEqual(response.data["results"][0]["content"], "Parent")
 
     # ---------------------------------------------------------
     # COMMENT LIKES

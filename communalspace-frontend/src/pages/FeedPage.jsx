@@ -20,6 +20,7 @@ export default function FeedPage() {
   const [announcement, setAnnouncement] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [currentUserId, setCurrentUserId] = useState(null);
 
   useEffect(() => {
     async function loadFeed() {
@@ -32,6 +33,7 @@ export default function FeedPage() {
             getAnnouncements(),
           ]);
 
+        setCurrentUserId(currentUser.id);
         setPosts(postsData.results);
         setBusinesses(businessesData);
 
@@ -61,8 +63,8 @@ export default function FeedPage() {
   }
 
   return (
-    <div className="w-full grid grid-cols-[1.3fr_28rem] gap-8 p-4 sm:p-8">
-      <main className="w-full">
+    <div className="w-full grid grid-cols-[minmax(0,1.3fr)_28rem] gap-8 p-4 sm:p-8">
+      <main className="w-full min-w-0">
         {showBanner && announcement && (
           <AnnouncementBanner
             urgency={announcement.urgency}
@@ -93,6 +95,7 @@ export default function FeedPage() {
             commentCount={post.comment_count}
             isBusiness={post.post_type === "business"}
             userHasLiked={post.user_has_liked}
+            currentUserId={currentUserId}
           />
         ))}
       </main>

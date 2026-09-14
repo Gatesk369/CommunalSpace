@@ -112,12 +112,14 @@ class CommentSerializer(serializers.ModelSerializer):
         source="replies.count",
         read_only=True,
     )
+    author_name = serializers.SerializerMethodField()
 
     class Meta:
         model = Comment
         fields = [
             "id",
             "author",
+            "author_name",
             "post",
             "content",
             "is_active",
@@ -134,6 +136,11 @@ class CommentSerializer(serializers.ModelSerializer):
             "takedown_reason",
             "created_at",
         ]
+
+    def get_author_name(self, obj):
+        if not obj.author:
+            return "Deleted User"
+        return f"{obj.author.first_name} {obj.author.last_name}"
 
     def validate(self, data):
         content = data.get("content")

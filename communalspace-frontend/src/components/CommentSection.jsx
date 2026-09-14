@@ -1,0 +1,170 @@
+import { useState, useEffect, useRef } from "react";
+import { motion } from "motion/react";
+import { getComments, createComment } from "../api/comments";
+import { extractCursor } from "../utils/pagination";
+import CommentItem from "./CommentItem";
+
+export default function CommentSection({
+  postId,
+  currentUserId,
+  onCommentAdded,
+  autoFocus = false,
+}) {
+  const [comments, setComments] = useState([]);
+  const [nextCursor, setNextCursor] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [error, setError] = useState("");
+
+  const [newComment, setNewComment] = useState("");
+  const [posting, setPosting] = useState(false);
+  const textareaRef = useRef(null);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function load() {
+      setLoading(true);
+
+      try {
+        const data = await getComments(postId);
+
+        if (cancelled) return;
+
+        setComments(data.results);
+        setNextCursor(extractCursor(data.next));
+      } catch (err) {
+        if (!cancelled) setError(err.message);
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    }
+
+    load();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [postId]);
+
+  useEffect(() => {
+    if (autoFocus) {
+      setTimeout(() => {
+        textareaRef.current?.focus();
+      }, 0);
+    }
+  }, [autoFocus]);
+
+  async function loadMore() {
+    if (!nextCursor) return;
+
+    setLoadingMore(true);
+
+    try {
+      const data = await getComments(postId, nextCursor);
+
+      setComments((prev) => [...prev, ...data.results]);
+      setNextCursor(extractCursor(data.next));
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setLoadingMore(false);
+    }
+  }
+
+  function handleChange(e) {
+    setNewComment(e.target.value);
+
+    const textarea = textareaRef.current;
+
+    if (textarea) {
+      textarea.style.height = "auto";
+      textarea.style.height = `${textarea.scrollHeight}px`;
+    }
+  }
+
+  async function handleSubmit() {
+    if (!newComment.trim() || posting) return;
+
+    setPosting(true);
+
+    try {
+      const created = await createComment(postId, newComment);
+
+      setComments((prev) => [created, ...prev]);
+      setNewComment("");
+
+      if (textareaRef.current) {
+        textareaRef.current.style.height = "auto";
+      }
+
+      onCommentAdded?.();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setPosting(false);
+    }
+  }
+
+  return (
+    <div className="mt-4 pt-4 border-t-2 border-cs-line min-w-0">
+      <div className="flex items-end gap-2 mb-3 min-w-0">
+        <textarea
+          ref={textareaRef}
+          value={newComment}
+          onChange={handleChange}
+          placeholder="Write a comment..."
+          rows={1}
+          onFocus={() => {
+            textareaRef.current?.focus();
+          }}
+          className="flex-1 min-w-0 text-sm border-2 border-cs-line rounded-2xl px-4 py-2 outline-none resize-none overflow-hidden bg-transparent"
+        />
+
+        <motion.button
+          whileTap={{ scale: 0.96 }}
+          onClick={handleSubmit}
+          disabled={posting || !newComment.trim()}
+          className="bg-cs-orange text-white font-bold text-xs px-4 py-2 rounded-full disabled:opacity-50 flex-shrink-0"
+        >
+          Post
+        </motion.button>
+      </div>
+
+      {error && <p className="text-xs text-cs-red mb-2">{error}</p>}
+
+      {loading && <p className="text-xs text-cs-muted">Loading comments...</p>}
+
+      {!loading && comments.length === 0 && (
+        <p className="text-xs text-cs-muted">No comments yet.</p>
+      )}
+
+      {comments.map((comment) => (
+        <CommentItem
+          key={comment.id}
+          comment={comment}
+          currentUserId={currentUserId}
+          onReplyAdded={onCommentAdded}
+          onCommentChanged={(updated) =>
+            setComments((prev) =>
+              prev.map((c) => (c.id === updated.id ? updated : c)),
+            )
+          }
+          onCommentDeleted={(deletedId) =>
+            setComments((prev) => prev.filter((c) => c.id !== deletedId))
+          }
+        />
+      ))}
+
+      {nextCursor && (
+        <button
+          onClick={loadMore}
+          disabled={loadingMore}
+          className="text-xs font-semibold text-cs-orange mt-2"
+        >
+          {loadingMore ? "Loading..." : "Load more comments"}
+        </button>
+      )}
+    </div>
+  );
+}
