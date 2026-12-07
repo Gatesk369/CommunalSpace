@@ -13,9 +13,9 @@ from .views import (
 )
 
 urlpatterns = [
-    path("communities/", CommunityListDetailView.as_view(), name="community-list"),
+    path("", CommunityListDetailView.as_view(), name="community-list"),
     path(
-        "communities/<int:pk>/",
+        "<int:pk>/",
         CommunityListDetailView.as_view(),
         name="community-detail",
     ),
