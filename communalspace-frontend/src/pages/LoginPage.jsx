@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useLocation } from "react-router-dom";
 import { motion } from "motion/react";
 import { useAuth } from "../context/AuthContext";
 import AuthBackground from "../components/AuthBackground";
@@ -11,6 +11,8 @@ export default function LoginPage() {
   const [error, setError] = useState("");
   const { login } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
+  const from = location.state?.from?.pathname || "/feed";
   const [isLoading, setIsLoading] = useState(false);
 
   async function handleSubmit(e) {
@@ -19,7 +21,7 @@ export default function LoginPage() {
     setIsLoading(true);
     try {
       await login(email, password);
-      navigate("/feed");
+      navigate(from, { replace: true });
     } catch (err) {
       setError(err.message);
     } finally {
