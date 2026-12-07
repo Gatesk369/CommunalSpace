@@ -96,7 +96,7 @@ export default function CommunityPicker({
 
         {searching && list.length === 0 && (
           <p className="px-4 py-3 text-sm text-cs-muted">
-            No communities match &quot{query}&quot.
+            No communities match &quot;{query}&quot;.
           </p>
         )}
       </div>
