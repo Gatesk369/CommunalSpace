@@ -1,21 +1,11 @@
 import { useState, useEffect, useRef } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import CommunityPicker from "./CommunityPicker";
-
-// TEMP: hardcoded until step 2 (real data + context)
-const COMMUNITIES = [
-  { id: 1, name: "Kisaasi" },
-  { id: 2, name: "Kyanja" },
-  { id: 3, name: "Ntinda" },
-  { id: 4, name: "Bukoto" },
-  { id: 5, name: "Najjera" },
-  { id: 6, name: "Kira" },
-];
-const MY_COMMUNITY_ID = 1;
+import { useFeedScope } from "../context/FeedScopeContext";
 
 export default function Navbar1() {
   const [open, setOpen] = useState(false);
-  const [scope, setScope] = useState(MY_COMMUNITY_ID);
+  const { scope, setScope, communities, myCommunityId, ready } = useFeedScope();
   const pickerRef = useRef(null);
 
   useEffect(() => {
@@ -43,16 +33,18 @@ export default function Navbar1() {
     setOpen(false);
   }
 
-  const label =
-    scope === "everyone"
+  const label = !ready
+    ? "…"
+    : scope === "everyone"
       ? "Everyone"
-      : (COMMUNITIES.find((c) => c.id === scope)?.name ?? "Community");
+      : (communities.find((c) => c.id === scope)?.name ?? "Community");
 
   return (
     <nav className="font-google-sans bg-white border-b-2 border-cs-line w-full z-50 top-0 h-20 fixed">
       <div className="flex items-center justify-between w-full h-full">
         <div ref={pickerRef}>
           <motion.button
+            disabled={!ready}
             whileHover={{ scale: 1.03 }}
             whileTap={{ scale: 0.97 }}
             onClick={() => setOpen((o) => !o)}
@@ -68,8 +60,8 @@ export default function Navbar1() {
           <AnimatePresence>
             {open && (
               <CommunityPicker
-                communities={COMMUNITIES}
-                myCommunityId={MY_COMMUNITY_ID}
+                communities={communities}
+                myCommunityId={myCommunityId}
                 scope={scope}
                 onSelect={handleSelect}
               />

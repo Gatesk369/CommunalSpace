@@ -16,6 +16,19 @@ class Command(BaseCommand):
             defaults={"city": "Kampala", "address": "Kisaasi Trading Center"},
         )
 
+        # Extra communities make the feed scope picker and community browsing
+        # usable in local demos. get_or_create keeps this command safe to rerun.
+        for name, city, address in [
+            ("Kyanja", "Kampala", "Kyanja Road"),
+            ("Ntinda", "Kampala", "Ntinda Trading Center"),
+            ("Bukoto", "Kampala", "Bukoto Street"),
+            ("Najjera", "Wakiso", "Najjera Trading Center"),
+        ]:
+            Community.objects.get_or_create(
+                name=name,
+                defaults={"city": city, "address": address},
+            )
+
         admin_user, _ = User.objects.get_or_create(
             email="admin@demo.com",
             defaults={

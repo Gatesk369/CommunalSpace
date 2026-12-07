@@ -1,5 +1,6 @@
 import { createContext, useContext, useState } from "react";
 import { loginRequest } from "../api/auth";
+import { clearStoredScope } from "../utils/feedScopeStorage";
 
 const AuthContext = createContext(null);
 
@@ -8,12 +9,14 @@ export function AuthProvider({ children }) {
 
   async function login(email, password) {
     const data = await loginRequest(email, password);
+    clearStoredScope();
     localStorage.setItem("access", data.access);
     localStorage.setItem("refresh", data.refresh);
     setToken(data.access);
   }
 
   function logout() {
+    clearStoredScope();
     localStorage.removeItem("access");
     localStorage.removeItem("refresh");
     setToken(null);
