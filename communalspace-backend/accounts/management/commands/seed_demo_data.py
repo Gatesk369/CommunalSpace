@@ -18,16 +18,65 @@ class Command(BaseCommand):
 
         # Extra communities make the feed scope picker and community browsing
         # usable in local demos. get_or_create keeps this command safe to rerun.
-        for name, city, address in [
-            ("Kyanja", "Kampala", "Kyanja Road"),
-            ("Ntinda", "Kampala", "Ntinda Trading Center"),
-            ("Bukoto", "Kampala", "Bukoto Street"),
-            ("Najjera", "Wakiso", "Najjera Trading Center"),
-        ]:
+        extra_community_seeds = [
+            (
+                "Kyanja",
+                "Kampala",
+                "Kyanja Road",
+                "The potholes near Kyanja Market are getting bigger after the rain.",
+                "Reminder: the Kyanja community clean-up is this Saturday morning.",
+            ),
+            (
+                "Ntinda",
+                "Kampala",
+                "Ntinda Trading Center",
+                "Does anyone know when the water supply on Ntinda Road will be restored?",
+                "The new evening exercise group meets at Ntinda playground at 6pm.",
+            ),
+            (
+                "Bukoto",
+                "Kampala",
+                "Bukoto Street",
+                "A stray dog has been seen around Bukoto Street. Please keep an eye out.",
+                "Thanks to everyone who helped clear the blocked drain yesterday.",
+            ),
+            (
+                "Najjera",
+                "Wakiso",
+                "Najjera Trading Center",
+                "The streetlight by Najjera Trading Center has been out for two nights.",
+                "Does anyone have the contact for the local waste collection team?",
+            ),
+        ]
+        for name, city, address, *_ in extra_community_seeds:
             Community.objects.get_or_create(
                 name=name,
                 defaults={"city": city, "address": address},
             )
+
+        for name, _, _, *sample_posts in extra_community_seeds:
+            extra_community = Community.objects.get(name=name)
+            email_prefix = name.lower().replace(" ", "")
+            extra_resident, _ = User.objects.get_or_create(
+                email=f"{email_prefix}.resident@demo.com",
+                defaults={
+                    "first_name": name,
+                    "last_name": "Resident",
+                    "role": "resident",
+                    "community": extra_community,
+                    "is_active": True,
+                },
+            )
+            extra_resident.set_password("demopass123")
+            extra_resident.save()
+
+            for content in sample_posts:
+                Post.objects.get_or_create(
+                    author=extra_resident,
+                    community=extra_community,
+                    post_type=Post.USER,
+                    content=content,
+                )
 
         admin_user, _ = User.objects.get_or_create(
             email="admin@demo.com",
