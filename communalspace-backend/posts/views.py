@@ -613,6 +613,11 @@ class PostListView(APIView):
         post_type = request.query_params.get("post_type")
 
         if community_id:
+            if not community_id.isdigit():
+                return Response(
+                    {"detail": "Invalid community id."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
             posts = posts.filter(community_id=community_id)
 
         if post_type:

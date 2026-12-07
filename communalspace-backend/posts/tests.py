@@ -234,6 +234,24 @@ class PostAPITests(TestCase):
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(len(response.data["results"]), 1)
 
+    def test_invalid_community_id_returns_400(self):
+        self.authenticate()
+
+        Post.objects.create(
+            author=self.business_owner,
+            branch=self.branch,
+            community=self.community_1,
+            post_type=Post.BUSINESS,
+            content="Business post",
+        )
+
+        response = self.client.get(
+            reverse("post-list"),
+            {"community": "ksckdc"},
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+
     # ---------------------------------------------------------
     # POST CREATE
     # ---------------------------------------------------------
