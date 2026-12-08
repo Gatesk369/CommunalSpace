@@ -9,9 +9,13 @@ import {
 } from "../api/comments";
 import { extractCursor } from "../utils/pagination";
 import { formatTimeAgo } from "../utils/time";
+import CharCounter from "./CharCounter";
+import { COMMENT_MAX_LENGTH, countChars } from "../utils/text";
 
 function EditableTextarea({ value, onChange, onSubmit, onCancel, submitting }) {
   const ref = useRef(null);
+  const [shakeKey, setShakeKey] = useState(0);
+  const isOver = countChars(value) > COMMENT_MAX_LENGTH;
 
   useEffect(() => {
     const textarea = ref.current;
@@ -33,31 +37,51 @@ function EditableTextarea({ value, onChange, onSubmit, onCancel, submitting }) {
     }
   }
 
+  function handleSave() {
+    if (isOver) {
+      setShakeKey((k) => k + 1);
+      return;
+    }
+    onSubmit();
+  }
+
   return (
-    <div className="flex items-end gap-2 mt-1 min-w-0">
-      <textarea
-        ref={ref}
-        value={value}
-        onChange={handleChange}
-        rows={1}
-        autoFocus
-        className="flex-1 min-w-0 text-xs border-2 border-cs-orange rounded-2xl px-3 py-1.5 outline-none resize-none overflow-hidden bg-transparent"
-      />
+    <div className="mt-1 min-w-0">
+      <div className="flex items-end gap-2 min-w-0">
+        <textarea
+          ref={ref}
+          value={value}
+          onChange={handleChange}
+          rows={1}
+          autoFocus
+          className={`flex-1 min-w-0 text-xs border-2 rounded-2xl px-3 py-1.5 outline-none resize-none overflow-hidden bg-transparent ${
+            isOver ? "border-cs-red" : "border-cs-orange"
+          }`}
+        />
 
-      <button
-        onClick={onSubmit}
-        disabled={submitting || !value.trim()}
-        className="text-xs font-bold text-cs-orange disabled:opacity-40 flex-shrink-0"
-      >
-        Save
-      </button>
+        <button
+          onClick={handleSave}
+          disabled={submitting || !value.trim()}
+          className="text-xs font-bold text-cs-orange disabled:opacity-40 flex-shrink-0"
+        >
+          Save
+        </button>
 
-      <button
-        onClick={onCancel}
-        className="text-xs font-semibold text-cs-muted flex-shrink-0"
-      >
-        Cancel
-      </button>
+        <button
+          onClick={onCancel}
+          className="text-xs font-semibold text-cs-muted flex-shrink-0"
+        >
+          Cancel
+        </button>
+      </div>
+
+      <div className="flex justify-end pr-2 mt-0.5">
+        <CharCounter
+          value={value}
+          max={COMMENT_MAX_LENGTH}
+          shakeKey={shakeKey}
+        />
+      </div>
     </div>
   );
 }
@@ -93,6 +117,9 @@ export default function CommentItem({
   const [editingReplyId, setEditingReplyId] = useState(null);
   const [editReplyText, setEditReplyText] = useState("");
   const [savingReplyEdit, setSavingReplyEdit] = useState(false);
+
+  const [replyShakeKey, setReplyShakeKey] = useState(0);
+  const replyIsOver = countChars(replyText) > COMMENT_MAX_LENGTH;
 
   async function handleToggleLike() {
     const prevLiked = liked;
@@ -168,6 +195,10 @@ export default function CommentItem({
 
   async function handleSubmitReply() {
     if (!replyText.trim() || postingReply) return;
+    if (replyIsOver) {
+      setReplyShakeKey((k) => k + 1);
+      return;
+    }
 
     setPostingReply(true);
 
@@ -324,24 +355,36 @@ export default function CommentItem({
 
           {/* Reply input */}
           {replyBoxOpen && (
-            <div className="flex items-end gap-2 mt-2 min-w-0">
-              <textarea
-                ref={replyTextareaRef}
-                value={replyText}
-                onChange={handleReplyChange}
-                placeholder={`Reply to ${comment.author_name}...`}
-                rows={1}
-                className="flex-1 min-w-0 text-xs border-2 border-cs-line rounded-2xl px-3 py-1.5 outline-none resize-none overflow-hidden bg-transparent"
-              />
+            <div className="mt-2 min-w-0">
+              <div className="flex items-end gap-2 min-w-0">
+                <textarea
+                  ref={replyTextareaRef}
+                  value={replyText}
+                  onChange={handleReplyChange}
+                  placeholder={`Reply to ${comment.author_name}...`}
+                  rows={1}
+                  className={`flex-1 min-w-0 text-xs border-2 rounded-2xl px-3 py-1.5 outline-none resize-none overflow-hidden bg-transparent ${
+                    replyIsOver ? "border-cs-red" : "border-cs-line"
+                  }`}
+                />
 
-              <motion.button
-                whileTap={{ scale: 0.95 }}
-                onClick={handleSubmitReply}
-                disabled={postingReply || !replyText.trim()}
-                className="text-xs font-bold text-cs-orange disabled:opacity-40 flex-shrink-0"
-              >
-                Send
-              </motion.button>
+                <motion.button
+                  whileTap={{ scale: 0.95 }}
+                  onClick={handleSubmitReply}
+                  disabled={postingReply || !replyText.trim()}
+                  className="text-xs font-bold text-cs-orange disabled:opacity-40 flex-shrink-0"
+                >
+                  Send
+                </motion.button>
+              </div>
+
+              <div className="flex justify-end pr-2 mt-0.5">
+                <CharCounter
+                  value={replyText}
+                  max={COMMENT_MAX_LENGTH}
+                  shakeKey={replyShakeKey}
+                />
+              </div>
             </div>
           )}
 

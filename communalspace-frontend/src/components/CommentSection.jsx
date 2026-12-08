@@ -3,6 +3,8 @@ import { motion } from "motion/react";
 import { getComments, createComment } from "../api/comments";
 import { extractCursor } from "../utils/pagination";
 import CommentItem from "./CommentItem";
+import CharCounter from "./CharCounter";
+import { COMMENT_MAX_LENGTH, countChars } from "../utils/text";
 
 export default function CommentSection({
   postId,
@@ -15,9 +17,11 @@ export default function CommentSection({
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState("");
+  const [shakeKey, setShakeKey] = useState(0);
 
   const [newComment, setNewComment] = useState("");
   const [posting, setPosting] = useState(false);
+  const isOver = countChars(newComment) > COMMENT_MAX_LENGTH;
   const textareaRef = useRef(null);
 
   useEffect(() => {
@@ -85,7 +89,10 @@ export default function CommentSection({
 
   async function handleSubmit() {
     if (!newComment.trim() || posting) return;
-
+    if (isOver) {
+      setShakeKey((k) => k + 1);
+      return;
+    }
     setPosting(true);
 
     try {
@@ -118,7 +125,7 @@ export default function CommentSection({
           onFocus={() => {
             textareaRef.current?.focus();
           }}
-          className="flex-1 min-w-0 text-sm border-2 border-cs-line rounded-2xl px-4 py-2 outline-none resize-none overflow-hidden bg-transparent"
+          className={`flex-1 min-w-0 text-sm border-2 rounded-2xl px-4 py-2 outline-none resize-none overflow-hidden bg-transparent ${isOver ? "border-cs-red" : "border-cs-line"}`}
         />
 
         <motion.button
@@ -129,6 +136,13 @@ export default function CommentSection({
         >
           Post
         </motion.button>
+      </div>
+      <div className="flex justify-end -mt-2 mb-3 pr-2">
+        <CharCounter
+          value={newComment}
+          max={COMMENT_MAX_LENGTH}
+          shakeKey={shakeKey}
+        />
       </div>
 
       {error && <p className="text-xs text-cs-red mb-2">{error}</p>}
