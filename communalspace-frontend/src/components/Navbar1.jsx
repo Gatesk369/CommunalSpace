@@ -2,11 +2,14 @@ import { useState, useEffect, useRef } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import CommunityPicker from "./CommunityPicker";
 import { useFeedScope } from "../context/FeedScopeContext";
+import { Bell } from "lucide-react";
+import { Link } from "react-router-dom";
 
 export default function Navbar1() {
   const [open, setOpen] = useState(false);
   const { scope, setScope, communities, myCommunityId, ready } = useFeedScope();
   const pickerRef = useRef(null);
+  const UNREAD_COUNT = 67;
 
   useEffect(() => {
     if (!open) return;
@@ -33,6 +36,7 @@ export default function Navbar1() {
     setOpen(false);
   }
 
+  const unreadLabel = UNREAD_COUNT > 99 ? "99+" : String(UNREAD_COUNT);
   const label = !ready
     ? "…"
     : scope === "everyone"
@@ -69,7 +73,24 @@ export default function Navbar1() {
           </AnimatePresence>
         </div>
 
-        <div className="absolute top-1/2 right-8 -translate-y-1/2 z-50">
+        <div className="absolute top-1/2 right-8 -translate-y-1/2 z-50 flex items-center gap-4">
+          <Link
+            to="/notifications"
+            aria-label={
+              UNREAD_COUNT > 0
+                ? `Notifications, ${UNREAD_COUNT} unread`
+                : "Notifications"
+            }
+            className="relative w-11 h-11 rounded-full border-2 border-cs-line flex items-center justify-center text-cs-muted hover:text-cs-orange hover:border-cs-orange transition-colors"
+          >
+            <Bell size={20} />
+            {UNREAD_COUNT > 0 && (
+              <span className="absolute -top-1.5 -right-1.5 min-w-5 h-5 px-1 rounded-full bg-cs-red text-white text-[11px] font-bold flex items-center justify-center">
+                {unreadLabel}
+              </span>
+            )}
+          </Link>
+
           <div className="w-14 h-14 rounded-full bg-[radial-gradient(circle_at_35%_35%,theme(colors.cs-orange)_0%,theme(colors.cs-magenta)_60%,theme(colors.cs-purple)_100%)]" />
         </div>
       </div>
