@@ -8,6 +8,8 @@ from notifications.models import Notification
 from rest_framework import status
 from rest_framework.test import APIClient
 
+from posts.serializers import CommentSerializer
+
 from .models import Comment, CommentLike, Like, Post, PostMedia, Report
 
 
@@ -251,6 +253,50 @@ class PostAPITests(TestCase):
         )
 
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_post_comment_count_excludes_removed_comments(self):
+        self.authenticate()
+        post = Post.objects.create(
+            author=self.resident,
+            community=self.community_1,
+            post_type=Post.USER,
+            content="hi",
+        )
+        Comment.objects.create(post=post, author=self.resident, content="visible")
+        Comment.objects.create(post=post, author=self.resident, content="visible too")
+        Comment.objects.create(
+            post=post, author=self.resident, content="removed", is_active=False
+        )
+
+        response = self.client.get(reverse("post-list"))
+        result = next(p for p in response.data["results"] if p["id"] == post.id)
+
+        self.assertEqual(result["comment_count"], 2)
+
+    def test_comment_reply_count_excludes_removed_replies(self):
+        post = Post.objects.create(
+            author=self.resident,
+            community=self.community_1,
+            post_type=Post.USER,
+            content="hi",
+        )
+        parent = Comment.objects.create(
+            post=post, author=self.resident, content="parent"
+        )
+        Comment.objects.create(
+            post=post, author=self.resident, parent=parent, content="a"
+        )
+        Comment.objects.create(
+            post=post,
+            author=self.resident,
+            parent=parent,
+            content="b",
+            is_active=False,
+        )
+
+        data = CommentSerializer(parent).data  # un-annotated -> exercises the fallback
+
+        self.assertEqual(data["reply_count"], 1)
 
     # ---------------------------------------------------------
     # POST CREATE
@@ -553,6 +599,33 @@ class PostAPITests(TestCase):
     # ---------------------------------------------------------
     # COMMENTS
     # ---------------------------------------------------------
+
+    def test_comments_endpoint_reply_count_excludes_removed_replies(self):
+        post = Post.objects.create(
+            author=self.resident,
+            community=self.community_1,
+            post_type=Post.USER,
+            content="hi",
+        )
+        parent = Comment.objects.create(
+            post=post, author=self.resident, content="parent"
+        )
+        Comment.objects.create(
+            post=post, author=self.resident, parent=parent, content="a"
+        )
+        Comment.objects.create(
+            post=post,
+            author=self.resident,
+            parent=parent,
+            content="b",
+            is_active=False,
+        )
+
+        self.client.force_authenticate(user=self.resident)
+        response = self.client.get(reverse("post-comments", kwargs={"pk": post.id}))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["results"][0]["reply_count"], 1)
 
     def test_comments_paginate_after_five(self):
         self.authenticate()

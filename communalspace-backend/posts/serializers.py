@@ -103,15 +103,9 @@ class PostSerializer(serializers.ModelSerializer):
 
 
 class CommentSerializer(serializers.ModelSerializer):
-    like_count = serializers.IntegerField(
-        source="likes.count",
-        read_only=True,
-    )
+    like_count = serializers.SerializerMethodField()
     user_has_liked = serializers.SerializerMethodField()
-    reply_count = serializers.IntegerField(
-        source="replies.count",
-        read_only=True,
-    )
+    reply_count = serializers.SerializerMethodField()
     author_name = serializers.SerializerMethodField()
 
     class Meta:
@@ -157,6 +151,18 @@ class CommentSerializer(serializers.ModelSerializer):
             return False
 
         return obj.likes.filter(user=request.user).exists()
+
+    def get_like_count(self, obj):
+        annotated = getattr(obj, "like_count", None)
+        if annotated is not None:
+            return annotated
+        return obj.likes.count()
+
+    def get_reply_count(self, obj):
+        annotated = getattr(obj, "reply_count", None)
+        if annotated is not None:
+            return annotated
+        return obj.replies.filter(is_active=True).count()
 
 
 class LikeSerializer(serializers.ModelSerializer):

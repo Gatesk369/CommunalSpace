@@ -1,7 +1,7 @@
 from businesses.models import BusinessBranch
 from communities.models import Community
 from django.db import models
-from django.db.models import Count
+from django.db.models import Count, Q
 from django.utils import timezone
 from notifications.models import Notification
 from rest_framework import status
@@ -336,7 +336,9 @@ class PostCommentsView(APIView):
             .select_related("author")
             .annotate(
                 like_count=Count("likes", distinct=True),
-                reply_count=Count("replies", distinct=True),
+                reply_count=Count(
+                    "replies", filter=Q(replies__is_active=True), distinct=True
+                ),
             )
             .order_by("created_at")
         )
@@ -539,7 +541,9 @@ class CommentRepliesView(APIView):
             .select_related("author")
             .annotate(
                 like_count=Count("likes", distinct=True),
-                reply_count=Count("replies", distinct=True),
+                reply_count=Count(
+                    "replies", filter=Q(replies__is_active=True), distinct=True
+                ),
             )
             .order_by("created_at")
         )
@@ -603,7 +607,9 @@ class PostListView(APIView):
             .select_related("author", "branch", "community")
             .annotate(
                 like_count=Count("likes", distinct=True),
-                comment_count=Count("comments", distinct=True),
+                comment_count=Count(
+                    "comments", filter=Q(comments__is_active=True), distinct=True
+                ),
             )
             .prefetch_related("media")
             .order_by("-created_at")
