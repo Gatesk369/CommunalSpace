@@ -2,6 +2,7 @@ import pytest
 from accounts.models import User
 from businesses.models import Business, BusinessBranch
 from communities.models import Community
+from django.urls import reverse
 from rest_framework.test import APIClient
 
 from notifications.models import Notification
@@ -110,6 +111,82 @@ class TestNotificationModel:
 
 @pytest.mark.django_db
 class TestNotificationListView:
+    def test_list_is_paginated_and_only_own(self, api_client, user, other_user):
+        Notification.objects.create(
+            recipient=user,
+            actor=other_user,
+            notification_type=Notification.LIKE,
+            message="mine",
+        )
+        Notification.objects.create(
+            recipient=other_user,
+            actor=user,
+            notification_type=Notification.LIKE,
+            message="not mine",
+        )
+
+        api_client.force_authenticate(user=user)
+        response = api_client.get(reverse("notification-list"))
+
+        assert response.status_code == 200
+        assert len(response.data["results"]) == 1
+        assert response.data["results"][0]["message"] == "mine"
+
+    def test_list_includes_actor_name(self, api_client, user, other_user):
+        Notification.objects.create(
+            recipient=user,
+            actor=other_user,
+            notification_type=Notification.LIKE,
+            message="x",
+        )
+
+        api_client.force_authenticate(user=user)
+        response = api_client.get(reverse("notification-list"))
+
+        expected = f"{other_user.first_name} {other_user.last_name}"
+        assert response.data["results"][0]["actor_name"] == expected
+
+    def test_unread_count_only_counts_own_unread(self, api_client, user, other_user):
+        for msg in ("unread 1", "unread 2"):
+            Notification.objects.create(
+                recipient=user,
+                notification_type=Notification.ANNOUNCEMENT,
+                message=msg,
+            )
+        Notification.objects.create(
+            recipient=user,
+            notification_type=Notification.ANNOUNCEMENT,
+            message="read",
+            is_read=True,
+        )
+        Notification.objects.create(
+            recipient=other_user,
+            notification_type=Notification.ANNOUNCEMENT,
+            message="someone else's",
+        )
+
+        api_client.force_authenticate(user=user)
+        response = api_client.get(reverse("unread-notification-count"))
+
+        assert response.status_code == 200
+        assert response.data["count"] == 2
+
+    def test_mark_read_does_not_bump_updated_at(self, api_client, user):
+        n = Notification.objects.create(
+            recipient=user,
+            notification_type=Notification.ANNOUNCEMENT,
+            message="x",
+        )
+        before = n.updated_at
+
+        api_client.force_authenticate(user=user)
+        response = api_client.patch(reverse("notification-mark-read", args=[n.pk]))
+
+        n.refresh_from_db()
+        assert response.status_code == 200
+        assert n.is_read is True
+        assert n.updated_at == before
+
     def test_requires_authentication(self, api_client):
         response = api_client.get("/api/v1/notifications/")
         assert response.status_code == 401
@@ -128,14 +205,14 @@ class TestNotificationListView:
         api_client.force_authenticate(user=user)
         response = api_client.get("/api/v1/notifications/")
         assert response.status_code == 200
-        assert len(response.data) == 1
-        assert response.data[0]["message"] == "Mine"
+        assert len(response.data["results"]) == 1
+        assert response.data["results"][0]["message"] == "Mine"
 
     def test_empty_list_when_no_notifications(self, api_client, user):
         api_client.force_authenticate(user=user)
         response = api_client.get("/api/v1/notifications/")
         assert response.status_code == 200
-        assert response.data == []
+        assert response.data["results"] == []
 
 
 @pytest.mark.django_db

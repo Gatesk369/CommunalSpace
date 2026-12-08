@@ -1,4 +1,5 @@
 from rest_framework import status
+from rest_framework.pagination import CursorPagination
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -8,13 +9,34 @@ from .serializers import NotificationSerializer
 
 
 # Create your views here.
+class NotificationCursorPagination(CursorPagination):
+    page_size = 15
+    ordering = "-updated_at"
+
+
 class NotificationListView(APIView):
+    permission_classes = [IsAuthenticated]
+    pagination_class = NotificationCursorPagination
+
+    def get(self, request):
+        notifications = Notification.objects.filter(
+            recipient=request.user
+        ).select_related("actor")
+
+        paginator = self.pagination_class()
+        page = paginator.paginate_queryset(notifications, request)
+        serializer = NotificationSerializer(page, many=True)
+        return paginator.get_paginated_response(serializer.data)
+
+
+class NotificationUnreadCountView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
-        notifications = Notification.objects.filter(recipient=request.user)
-        serializer = NotificationSerializer(notifications, many=True)
-        return Response(serializer.data, status=status.HTTP_200_OK)
+        count = Notification.objects.filter(
+            recipient=request.user, is_read=False
+        ).count()
+        return Response({"count": count}, status=status.HTTP_200_OK)
 
 
 class NotificationMarkReadView(APIView):
@@ -28,7 +50,7 @@ class NotificationMarkReadView(APIView):
                 {"detail": "Notification not found."}, status=status.HTTP_404_NOT_FOUND
             )
         notification.is_read = True
-        notification.save()
+        notification.save(update_fields=["is_read"])
         return Response(
             NotificationSerializer(notification).data, status=status.HTTP_200_OK
         )
