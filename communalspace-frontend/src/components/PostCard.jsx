@@ -157,7 +157,9 @@ export default function PostCard({
         </div>
       )}
 
-      <p className="text-sm text-cs-ink leading-relaxed mb-4">{content}</p>
+      <p className="text-sm text-cs-ink whitespace-pre-wrap break-words mb-4">
+        {content}
+      </p>
 
       <div className="flex items-center gap-3">
         <motion.button

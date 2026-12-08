@@ -121,6 +121,8 @@ export default function CommentItem({
   const [replyShakeKey, setReplyShakeKey] = useState(0);
   const replyIsOver = countChars(replyText) > COMMENT_MAX_LENGTH;
 
+  const [replyCount, setReplyCount] = useState(comment.reply_count);
+
   async function handleToggleLike() {
     const prevLiked = liked;
     const prevCount = likeCount;
@@ -158,7 +160,10 @@ export default function CommentItem({
     try {
       const data = await getReplies(comment.id, repliesNextCursor);
 
-      setReplies((prev) => [...prev, ...data.results]);
+      setReplies((prev) => {
+        const seen = new Set(prev.map((r) => r.id));
+        return [...prev, ...data.results.filter((r) => !seen.has(r.id))];
+      });
       setRepliesNextCursor(extractCursor(data.next));
     } finally {
       setLoadingReplies(false);
@@ -204,8 +209,14 @@ export default function CommentItem({
 
     try {
       const newReply = await createReply(comment.id, replyText);
+      setReplyCount((c) => c + 1);
 
-      setReplies((prev) => [...prev, newReply]);
+      if (repliesLoaded) {
+        setReplies((prev) => [...prev, newReply]);
+      } else {
+        await loadReplies(); // fetches everything from the server, new reply included
+      }
+
       setReplyText("");
 
       if (replyTextareaRef.current) {
@@ -214,7 +225,6 @@ export default function CommentItem({
 
       setReplyBoxOpen(false);
       setRepliesOpen(true);
-      setRepliesLoaded(true);
 
       onReplyAdded?.();
     } finally {
@@ -240,7 +250,7 @@ export default function CommentItem({
   async function handleDelete() {
     try {
       await deleteComment(comment.id);
-      onCommentDeleted?.(comment.id);
+      onCommentDeleted?.(comment.id, replyCount);
     } catch {
       // Leave the comment in place if deletion failed.
     }
@@ -274,6 +284,10 @@ export default function CommentItem({
       await deleteComment(replyId);
 
       setReplies((prev) => prev.filter((reply) => reply.id !== replyId));
+
+      const next = Math.max(0, replyCount - 1);
+      setReplyCount(next);
+      if (next === 0) setRepliesOpen(false);
 
       onReplyAdded?.(-1);
     } catch {
@@ -389,16 +403,14 @@ export default function CommentItem({
           )}
 
           {/* Replies toggle */}
-          {comment.reply_count > 0 && (
+          {replyCount > 0 && (
             <button
               onClick={handleToggleReplies}
               className="text-[11px] font-bold text-cs-muted mt-2 block"
             >
               {repliesOpen
                 ? "Hide replies"
-                : `View ${comment.reply_count} repl${
-                    comment.reply_count === 1 ? "y" : "ies"
-                  }`}
+                : `View ${replyCount} repl${replyCount === 1 ? "y" : "ies"}`}
             </button>
           )}
 

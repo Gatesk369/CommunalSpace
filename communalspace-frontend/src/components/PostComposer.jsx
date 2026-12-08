@@ -2,6 +2,8 @@ import { motion } from "motion/react";
 import { Image as ImageIcon, X } from "lucide-react";
 import { useState, useRef, useEffect } from "react";
 import { createPost } from "../api/posts";
+import CharCounter from "./CharCounter";
+import { countChars } from "../utils/text";
 
 const CHAR_LIMIT = 500;
 const MAX_MEDIA = 4;
@@ -14,8 +16,8 @@ export default function PostComposer({ onPostCreated }) {
   const textareaRef = useRef(null);
   const fileInputRef = useRef(null);
 
-  const charCount = Array.from(content).length;
-  const isNearLimit = charCount >= CHAR_LIMIT - 40;
+  const [shakeKey, setShakeKey] = useState(0);
+  const isOver = countChars(content) > CHAR_LIMIT;
 
   useEffect(() => {
     return () => {
@@ -25,11 +27,6 @@ export default function PostComposer({ onPostCreated }) {
 
   const handleChange = (e) => {
     const newValue = e.target.value;
-
-    if (Array.from(newValue).length > CHAR_LIMIT) {
-      return;
-    }
-
     setContent(newValue);
 
     const textarea = textareaRef.current;
@@ -76,6 +73,10 @@ export default function PostComposer({ onPostCreated }) {
 
   async function handleSubmit() {
     if ((!content.trim() && mediaFiles.length === 0) || posting) return;
+    if (isOver) {
+      setShakeKey((k) => k + 1);
+      return;
+    }
 
     setPosting(true);
     setError("");
@@ -101,7 +102,11 @@ export default function PostComposer({ onPostCreated }) {
 
   return (
     <div className="bg-white border-2 border-cs-line rounded-3xl p-5 mb-6">
-      <div className="flex items-center gap-3 border-2 border-cs-line rounded-2xl px-4 py-3">
+      <div
+        className={`flex items-center gap-3 border-2 rounded-2xl px-4 py-3 ${
+          isOver ? "border-cs-red" : "border-cs-line"
+        }`}
+      >
         <div className="w-10 h-10 rounded-full bg-cs-magenta flex-shrink-0" />
         <textarea
           ref={textareaRef}
@@ -162,15 +167,7 @@ export default function PostComposer({ onPostCreated }) {
           <ImageIcon size={18} />
         </button>
         <div className="flex items-center gap-4">
-          {isNearLimit && (
-            <span
-              className={`text-xs font-medium ${
-                charCount >= CHAR_LIMIT ? "text-cs-magenta" : "text-cs-muted"
-              }`}
-            >
-              {charCount}/{CHAR_LIMIT}
-            </span>
-          )}
+          <CharCounter value={content} max={CHAR_LIMIT} shakeKey={shakeKey} />
           <motion.button
             whileTap={{ scale: 0.96 }}
             onClick={handleSubmit}

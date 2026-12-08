@@ -164,9 +164,10 @@ export default function CommentSection({
               prev.map((c) => (c.id === updated.id ? updated : c)),
             )
           }
-          onCommentDeleted={(deletedId) =>
-            setComments((prev) => prev.filter((c) => c.id !== deletedId))
-          }
+          onCommentDeleted={(deletedId, replyTotal = 0) => {
+            setComments((prev) => prev.filter((c) => c.id !== deletedId));
+            onCommentAdded?.(-(1 + replyTotal));
+          }}
         />
       ))}
 
