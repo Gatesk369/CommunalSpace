@@ -1,6 +1,17 @@
 const BASE_URL = import.meta.env.VITE_API_URL;
 
-async function refreshAccessToken() {
+let refreshPromise = null;
+
+function refreshAccessToken() {
+  if (!refreshPromise) {
+    refreshPromise = doRefresh().finally(() => {
+      refreshPromise = null;
+    });
+  }
+  return refreshPromise;
+}
+
+async function doRefresh() {
   const refreshToken = localStorage.getItem("refresh");
 
   if (!refreshToken) {

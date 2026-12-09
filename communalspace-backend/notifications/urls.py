@@ -20,7 +20,7 @@ urlpatterns = [
         name="notification-mark-all-read",
     ),
     path(
-        "unread-count",
+        "unread-count/",
         NotificationUnreadCountView.as_view(),
         name="unread-notification-count",
     ),

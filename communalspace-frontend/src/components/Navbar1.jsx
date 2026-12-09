@@ -4,6 +4,7 @@ import CommunityPicker from "./CommunityPicker";
 import { useFeedScope } from "../context/FeedScopeContext";
 import { Bell } from "lucide-react";
 import NotificationsPanel from "./NotificationsPanel";
+import { useNotifications } from "../context/NotificationsContext";
 
 // TEMP: hardcoded until the notifications context is wired up (step 3)
 const ago = (minutes) => new Date(Date.now() - minutes * 60_000).toISOString();
@@ -50,6 +51,7 @@ export default function Navbar1() {
   const [open, setOpen] = useState(false);
   const { scope, setScope, communities, myCommunityId, ready } = useFeedScope();
   const pickerRef = useRef(null);
+  const { unreadCount } = useNotifications();
 
   useEffect(() => {
     if (!open) return;
@@ -86,7 +88,6 @@ export default function Navbar1() {
   const [notifications, setNotifications] = useState(INITIAL_NOTIFICATIONS);
   const notifRef = useRef(null);
 
-  const unreadCount = notifications.filter((n) => !n.is_read).length;
   const unreadLabel = unreadCount > 99 ? "99+" : String(unreadCount);
 
   function handleNotificationClick(id) {
