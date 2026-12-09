@@ -1,13 +1,36 @@
-import { createContext, useContext, useEffect, useMemo, useState } from "react";
-import { getUnreadCount } from "../api/notifications";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { getNotifications, getUnreadCount } from "../api/notifications";
+import { extractCursor } from "../utils/pagination";
 
 const NotificationsContext = createContext(null);
 
 const POLL_MS = 60_000;
 
+function mergeById(prev, incoming) {
+  const seen = new Set(prev.map((n) => n.id));
+  return [...prev, ...incoming.filter((n) => !seen.has(n.id))];
+}
+
 export function NotificationsProvider({ children }) {
   const [unreadCount, setUnreadCount] = useState(0);
 
+  const [notifications, setNotifications] = useState([]);
+  const [nextCursor, setNextCursor] = useState(null);
+  const [loading, setLoading] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [error, setError] = useState("");
+  const [loadMoreError, setLoadMoreError] = useState("");
+  const listVersion = useRef(0);
+
+  // badge polling (unchanged from 3a)
   useEffect(() => {
     let ignore = false;
 
@@ -38,7 +61,73 @@ export function NotificationsProvider({ children }) {
     };
   }, []);
 
-  const value = useMemo(() => ({ unreadCount, setUnreadCount }), [unreadCount]);
+  // called when the panel opens; any cached list stays visible while this runs
+  const loadFirstPage = useCallback(async () => {
+    const version = ++listVersion.current;
+    setLoading(true);
+    setLoadingMore(false);
+    setError("");
+    setLoadMoreError("");
+
+    try {
+      const data = await getNotifications();
+      if (version !== listVersion.current) return;
+
+      setNotifications(data.results);
+      setNextCursor(data.next ? extractCursor(data.next) : null);
+    } catch (err) {
+      if (version === listVersion.current) setError(err.message);
+    } finally {
+      if (version === listVersion.current) setLoading(false);
+    }
+  }, []);
+
+  const loadMore = useCallback(async () => {
+    if (!nextCursor || loadingMore) return;
+    const version = listVersion.current;
+
+    setLoadingMore(true);
+    setLoadMoreError("");
+
+    try {
+      const data = await getNotifications({ cursor: nextCursor });
+      if (version !== listVersion.current) return; // a newer open took over
+
+      setNotifications((prev) => mergeById(prev, data.results));
+      setNextCursor(data.next ? extractCursor(data.next) : null);
+    } catch (err) {
+      if (version === listVersion.current) setLoadMoreError(err.message);
+    } finally {
+      if (version === listVersion.current) setLoadingMore(false);
+    }
+  }, [nextCursor, loadingMore]);
+
+  const value = useMemo(
+    () => ({
+      unreadCount,
+      setUnreadCount,
+      notifications,
+      setNotifications,
+      nextCursor,
+      loading,
+      loadingMore,
+      error,
+      loadMoreError,
+      loadFirstPage,
+      loadMore,
+    }),
+    [
+      unreadCount,
+      notifications,
+      nextCursor,
+      loading,
+      loadingMore,
+      error,
+      loadMoreError,
+      loadFirstPage,
+      loadMore,
+    ],
+  );
 
   return (
     <NotificationsContext.Provider value={value}>

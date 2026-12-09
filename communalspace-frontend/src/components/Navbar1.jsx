@@ -6,52 +6,11 @@ import { Bell } from "lucide-react";
 import NotificationsPanel from "./NotificationsPanel";
 import { useNotifications } from "../context/NotificationsContext";
 
-// TEMP: hardcoded until the notifications context is wired up (step 3)
-const ago = (minutes) => new Date(Date.now() - minutes * 60_000).toISOString();
-
-const INITIAL_NOTIFICATIONS = [
-  {
-    id: 1,
-    message: "Sam and 3 others liked your post.",
-    is_read: false,
-    updated_at: ago(5),
-  },
-  {
-    id: 2,
-    message: 'Amina commented: "Count me in for Saturday!"',
-    is_read: false,
-    updated_at: ago(42),
-  },
-  {
-    id: 3,
-    message: "Your report was reviewed and the content was taken down.",
-    is_read: false,
-    updated_at: ago(180),
-  },
-  {
-    id: 4,
-    message: "Joel liked your post.",
-    is_read: true,
-    updated_at: ago(60 * 26),
-  },
-  {
-    id: 5,
-    message: "Kisaasi Hardware was approved.",
-    is_read: true,
-    updated_at: ago(60 * 24 * 3),
-  },
-  {
-    id: 6,
-    message: 'Ruth replied to your comment: "Thanks, see you there!"',
-    is_read: true,
-    updated_at: ago(60 * 24 * 9),
-  },
-];
 export default function Navbar1() {
   const [open, setOpen] = useState(false);
   const { scope, setScope, communities, myCommunityId, ready } = useFeedScope();
   const pickerRef = useRef(null);
-  const { unreadCount } = useNotifications();
+  const { unreadCount, loadFirstPage } = useNotifications();
 
   useEffect(() => {
     if (!open) return;
@@ -85,20 +44,9 @@ export default function Navbar1() {
       : (communities.find((c) => c.id === scope)?.name ?? "Community");
 
   const [notifOpen, setNotifOpen] = useState(false);
-  const [notifications, setNotifications] = useState(INITIAL_NOTIFICATIONS);
   const notifRef = useRef(null);
 
   const unreadLabel = unreadCount > 99 ? "99+" : String(unreadCount);
-
-  function handleNotificationClick(id) {
-    setNotifications((prev) =>
-      prev.map((n) => (n.id === id ? { ...n, is_read: true } : n)),
-    );
-  }
-
-  function handleMarkAllRead() {
-    setNotifications((prev) => prev.map((n) => ({ ...n, is_read: true })));
-  }
 
   useEffect(() => {
     if (!notifOpen) return;
@@ -158,8 +106,10 @@ export default function Navbar1() {
             <button
               type="button"
               onClick={() => {
+                const next = !notifOpen;
                 setOpen(false);
-                setNotifOpen((o) => !o);
+                setNotifOpen(next);
+                if (next) loadFirstPage();
               }}
               aria-haspopup="true"
               aria-expanded={notifOpen}
@@ -183,13 +133,7 @@ export default function Navbar1() {
             </button>
 
             <AnimatePresence>
-              {notifOpen && (
-                <NotificationsPanel
-                  notifications={notifications}
-                  onItemClick={handleNotificationClick}
-                  onMarkAllRead={handleMarkAllRead}
-                />
-              )}
+              {notifOpen && <NotificationsPanel />}
             </AnimatePresence>
           </div>
 
