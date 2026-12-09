@@ -51,6 +51,8 @@ export default function NotificationsPanel() {
     loadMoreError,
     loadFirstPage,
     loadMore,
+    markRead,
+    markAllRead,
   } = useNotifications();
 
   const scrollRef = useRef(null);
@@ -88,6 +90,7 @@ export default function NotificationsPanel() {
         <h2 className="text-base font-bold text-cs-ink">Notifications</h2>
         <button
           type="button"
+          onClick={markAllRead}
           disabled={unreadCount === 0}
           className="text-xs font-semibold text-cs-orange disabled:opacity-40"
         >
@@ -122,7 +125,11 @@ export default function NotificationsPanel() {
         )}
 
         {notifications.map((n) => (
-          <NotificationRow key={n.id} notification={n} />
+          <NotificationRow
+            key={n.id}
+            notification={n}
+            onClick={() => markRead(n.id)}
+          />
         ))}
 
         {nextCursor && <div ref={sentinelRef} className="h-px" />}

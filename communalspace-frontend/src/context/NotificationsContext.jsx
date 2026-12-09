@@ -7,7 +7,13 @@ import {
   useRef,
   useState,
 } from "react";
-import { getNotifications, getUnreadCount } from "../api/notifications";
+import {
+  getNotifications,
+  getUnreadCount,
+  markNotificationRead,
+  markAllNotificationsRead,
+} from "../api/notifications";
+
 import { extractCursor } from "../utils/pagination";
 
 const NotificationsContext = createContext(null);
@@ -102,6 +108,45 @@ export function NotificationsProvider({ children }) {
     }
   }, [nextCursor, loadingMore]);
 
+  const markRead = useCallback(
+    async (id) => {
+      const target = notifications.find((n) => n.id === id);
+      if (!target || target.is_read) return;
+
+      setNotifications((prev) =>
+        prev.map((n) => (n.id === id ? { ...n, is_read: true } : n)),
+      );
+      setUnreadCount((c) => Math.max(0, c - 1));
+
+      try {
+        await markNotificationRead(id);
+      } catch {
+        setNotifications((prev) =>
+          prev.map((n) => (n.id === id ? { ...n, is_read: false } : n)),
+        );
+        setUnreadCount((c) => c + 1);
+      }
+    },
+    [notifications],
+  );
+
+  const markAllRead = useCallback(async () => {
+    if (unreadCount === 0) return;
+
+    const prevNotifications = notifications;
+    const prevCount = unreadCount;
+
+    setNotifications((prev) => prev.map((n) => ({ ...n, is_read: true })));
+    setUnreadCount(0);
+
+    try {
+      await markAllNotificationsRead();
+    } catch {
+      setNotifications(prevNotifications);
+      setUnreadCount(prevCount);
+    }
+  }, [notifications, unreadCount]);
+
   const value = useMemo(
     () => ({
       unreadCount,
@@ -115,6 +160,8 @@ export function NotificationsProvider({ children }) {
       loadMoreError,
       loadFirstPage,
       loadMore,
+      markRead,
+      markAllRead,
     }),
     [
       unreadCount,
@@ -126,6 +173,8 @@ export function NotificationsProvider({ children }) {
       loadMoreError,
       loadFirstPage,
       loadMore,
+      markRead,
+      markAllRead,
     ],
   );
 
