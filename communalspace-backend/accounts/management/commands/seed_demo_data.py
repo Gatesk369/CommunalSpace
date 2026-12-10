@@ -258,26 +258,67 @@ class Command(BaseCommand):
             },
         )
 
-        comment, _ = Comment.objects.get_or_create(
+        comment_actors = [admin_user, owner, resident]
+        for index in range(6):
+            Comment.objects.get_or_create(
+                author=comment_actors[index % len(comment_actors)],
+                post=comment_post,
+                parent=None,
+                content=f"Earlier neighbor comment {index + 1}: this needs attention.",
+            )
+        target_comment, _ = Comment.objects.get_or_create(
             author=resident,
             post=comment_post,
             parent=None,
             content="I noticed that too. We should raise it at the next community meeting.",
         )
-        Comment.objects.get_or_create(
-            author=admin_user,
-            post=comment_post,
-            parent=comment,
-            content="I'll add it to the agenda.",
-        )
         Notification.objects.update_or_create(
             recipient=notification_recipient,
             notification_type=Notification.COMMENT,
             post=comment_post,
-            comment=comment,
+            comment=target_comment,
             defaults={
                 "actor": resident,
                 "message": 'Amara commented: "I noticed that too. We should raise it at the next community meeting."',
+                "is_read": False,
+            },
+        )
+
+        reply_post, _ = Post.objects.get_or_create(
+            author=resident,
+            community=community,
+            post_type=Post.USER,
+            content="Can we organize a safer route for school children?",
+            defaults={"status": Post.ACTIVE},
+        )
+        parent_comment, _ = Comment.objects.get_or_create(
+            author=notification_recipient,
+            post=reply_post,
+            parent=None,
+            content="I can help coordinate with the nearby parents.",
+        )
+        reply_actors = [resident, admin_user, owner]
+        for index in range(5):
+            Comment.objects.get_or_create(
+                author=reply_actors[index % len(reply_actors)],
+                post=reply_post,
+                parent=parent_comment,
+                content=f"Thread reply {index + 1}: happy to help.",
+            )
+        target_reply, _ = Comment.objects.get_or_create(
+            author=admin_user,
+            post=reply_post,
+            parent=parent_comment,
+            content="I can bring this up with the community team tomorrow.",
+        )
+        Notification.objects.update_or_create(
+            recipient=notification_recipient,
+            notification_type=Notification.COMMENT,
+            post=reply_post,
+            comment=target_reply,
+            defaults={
+                "actor": admin_user,
+                "message": 'Rita replied to your comment: "I can bring this up with the community team tomorrow."',
                 "is_read": False,
             },
         )
