@@ -30,6 +30,7 @@ async function doRefresh() {
 
   const data = await response.json();
   localStorage.setItem("access", data.access);
+  if (data.refresh) localStorage.setItem("refresh", data.refresh);
   return data.access;
 }
 
