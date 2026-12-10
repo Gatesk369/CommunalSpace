@@ -5,6 +5,10 @@ export function getComments(postId, cursor) {
   return apiRequest(`/posts/${postId}/comments/${query}`);
 }
 
+export function getComment(commentId) {
+  return apiRequest(`/posts/comments/${commentId}/`);
+}
+
 export function createComment(postId, content) {
   return apiRequest(`/posts/${postId}/comments/create/`, {
     method: "POST",

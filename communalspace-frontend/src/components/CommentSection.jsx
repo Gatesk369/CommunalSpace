@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import { motion } from "motion/react";
-import { getComments, createComment } from "../api/comments";
+import { getComments, createComment, getComment } from "../api/comments";
 import { extractCursor } from "../utils/pagination";
 import CommentItem from "./CommentItem";
 import CharCounter from "./CharCounter";
@@ -11,6 +11,7 @@ export default function CommentSection({
   currentUserId,
   onCommentAdded,
   autoFocus = false,
+  highlightCommentId = null,
 }) {
   const [comments, setComments] = useState([]);
   const [nextCursor, setNextCursor] = useState(null);
@@ -18,11 +19,20 @@ export default function CommentSection({
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState("");
   const [shakeKey, setShakeKey] = useState(0);
+  const [focus, setFocus] = useState(null); // { topId, reply }
 
   const [newComment, setNewComment] = useState("");
   const [posting, setPosting] = useState(false);
   const isOver = countChars(newComment) > COMMENT_MAX_LENGTH;
   const textareaRef = useRef(null);
+
+  async function resolveFocus(postId, target) {
+    if (!target || target.post !== postId) return null;
+    if (!target.parent) return { top: target, reply: null };
+
+    const parent = await getComment(target.parent).catch(() => null);
+    return parent ? { top: parent, reply: target } : null;
+  }
 
   useEffect(() => {
     let cancelled = false;
@@ -31,11 +41,25 @@ export default function CommentSection({
       setLoading(true);
 
       try {
-        const data = await getComments(postId);
+        const [data, target] = await Promise.all([
+          getComments(postId),
+          highlightCommentId
+            ? getComment(highlightCommentId).catch(() => null)
+            : null,
+        ]);
+        const resolved = await resolveFocus(postId, target);
 
         if (cancelled) return;
 
-        setComments(data.results);
+        if (resolved) {
+          setComments([
+            resolved.top,
+            ...data.results.filter((c) => c.id !== resolved.top.id),
+          ]);
+          setFocus({ topId: resolved.top.id, reply: resolved.reply });
+        } else {
+          setComments(data.results);
+        }
         setNextCursor(extractCursor(data.next));
       } catch (err) {
         if (!cancelled) setError(err.message);
@@ -49,7 +73,7 @@ export default function CommentSection({
     return () => {
       cancelled = true;
     };
-  }, [postId]);
+  }, [postId, highlightCommentId]);
 
   useEffect(() => {
     if (autoFocus) {
@@ -67,7 +91,10 @@ export default function CommentSection({
     try {
       const data = await getComments(postId, nextCursor);
 
-      setComments((prev) => [...prev, ...data.results]);
+      setComments((prev) => {
+        const seen = new Set(prev.map((c) => c.id));
+        return [...prev, ...data.results.filter((c) => !seen.has(c.id))];
+      });
       setNextCursor(extractCursor(data.next));
     } catch (err) {
       setError(err.message);
@@ -168,6 +195,8 @@ export default function CommentSection({
             setComments((prev) => prev.filter((c) => c.id !== deletedId));
             onCommentAdded?.(-(1 + replyTotal));
           }}
+          highlight={focus?.topId === comment.id && !focus.reply}
+          focusReply={focus?.topId === comment.id ? focus.reply : null}
         />
       ))}
 

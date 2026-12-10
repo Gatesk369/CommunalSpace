@@ -92,17 +92,19 @@ export default function CommentItem({
   onReplyAdded,
   onCommentChanged,
   onCommentDeleted,
+  highlight = false,
+  focusReply = null,
 }) {
   const isOwn = currentUserId != null && comment.author === currentUserId;
 
   const [liked, setLiked] = useState(comment.user_has_liked);
   const [likeCount, setLikeCount] = useState(comment.like_count);
 
-  const [repliesOpen, setRepliesOpen] = useState(false);
-  const [replies, setReplies] = useState([]);
+  const [repliesOpen, setRepliesOpen] = useState(Boolean(focusReply));
+  const [replies, setReplies] = useState(focusReply ? [focusReply] : []);
+  const [loadingReplies, setLoadingReplies] = useState(Boolean(focusReply));
   const [repliesLoaded, setRepliesLoaded] = useState(false);
   const [repliesNextCursor, setRepliesNextCursor] = useState(null);
-  const [loadingReplies, setLoadingReplies] = useState(false);
 
   const [replyBoxOpen, setReplyBoxOpen] = useState(false);
   const [replyText, setReplyText] = useState("");
@@ -122,6 +124,43 @@ export default function CommentItem({
   const replyIsOver = countChars(replyText) > COMMENT_MAX_LENGTH;
 
   const [replyCount, setReplyCount] = useState(comment.reply_count);
+  const targetRef = useRef(null);
+  const hasFocus = highlight || Boolean(focusReply);
+  const [flash, setFlash] = useState(hasFocus);
+
+  useEffect(() => {
+    if (!hasFocus) return;
+    targetRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+    const timer = setTimeout(() => setFlash(false), 2200);
+    return () => clearTimeout(timer);
+  }, [hasFocus]);
+
+  useEffect(() => {
+    if (!focusReply) return;
+    let ignore = false;
+
+    async function loadThread() {
+      try {
+        const data = await getReplies(comment.id);
+        if (ignore) return;
+        setReplies([
+          focusReply,
+          ...data.results.filter((r) => r.id !== focusReply.id),
+        ]);
+        setRepliesNextCursor(extractCursor(data.next));
+        setRepliesLoaded(true);
+      } catch {
+        // keep showing just the focused reply
+      } finally {
+        if (!ignore) setLoadingReplies(false);
+      }
+    }
+
+    loadThread();
+    return () => {
+      ignore = true;
+    };
+  }, [comment.id, focusReply]);
 
   async function handleToggleLike() {
     const prevLiked = liked;
@@ -296,7 +335,12 @@ export default function CommentItem({
   }
 
   return (
-    <div className="py-3 border-b border-cs-line last:border-b-0 min-w-0">
+    <div
+      ref={highlight ? targetRef : undefined}
+      className={`py-3 border-b border-cs-line last:border-b-0 min-w-0 transition-colors duration-700 ${
+        highlight && flash ? "bg-cs-orange/10 rounded-xl" : ""
+      }`}
+    >
       <div className="flex items-start gap-2.5 min-w-0">
         {/* Comment avatar */}
         <div className="w-8 h-8 rounded-full bg-cs-magenta flex-shrink-0" />
@@ -420,13 +464,18 @@ export default function CommentItem({
               {replies.map((reply) => {
                 const isOwnReply =
                   currentUserId != null && reply.author === currentUserId;
-
                 const isEditingThisReply = editingReplyId === reply.id;
+                const isFocusedReply = focusReply?.id === reply.id;
 
                 return (
                   <div
                     key={reply.id}
-                    className="flex items-start gap-2 min-w-0 max-w-full"
+                    ref={isFocusedReply ? targetRef : undefined}
+                    className={`flex items-start gap-2 min-w-0 max-w-full transition-colors duration-700 ${
+                      isFocusedReply && flash
+                        ? "bg-cs-orange/10 rounded-xl"
+                        : ""
+                    }`}
                   >
                     {/* Reply avatar */}
                     <div className="w-6 h-6 rounded-full bg-cs-magenta flex-shrink-0" />

@@ -85,7 +85,11 @@ export default function NotificationsPanel({ onClose }) {
     markRead(n.id);
     if (NAVIGABLE_TYPES.has(n.notification_type) && n.post) {
       onClose();
-      navigate(`/posts/${n.post}`);
+      const query =
+        n.notification_type === "comment" && n.comment
+          ? `?comment=${n.comment}`
+          : "";
+      navigate(`/posts/${n.post}${query}`);
     }
   }
 

@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useParams, useSearchParams } from "react-router-dom";
 import PostCard from "../components/PostCard";
 import { getPost } from "../api/posts";
 import { getCurrentUser } from "../api/accounts";
@@ -11,6 +11,10 @@ export default function PostDetailPage() {
   const [currentUserId, setCurrentUserId] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [searchParams] = useSearchParams();
+  const rawComment = Number(searchParams.get("comment"));
+  const highlightCommentId =
+    Number.isInteger(rawComment) && rawComment > 0 ? rawComment : null;
 
   useEffect(() => {
     let ignore = false;
@@ -61,7 +65,7 @@ export default function PostDetailPage() {
 
       {post && (
         <PostCard
-          key={post.id}
+          key={`${post.id}-${highlightCommentId ?? "none"}`}
           id={post.id}
           authorName={post.author_name}
           community={post.community_name}
@@ -74,6 +78,7 @@ export default function PostDetailPage() {
           userHasLiked={post.user_has_liked}
           currentUserId={currentUserId}
           initialCommentsOpen
+          highlightCommentId={highlightCommentId}
         />
       )}
     </div>

@@ -23,6 +23,7 @@ export default function PostCard({
   userHasLiked = false,
   currentUserId = null,
   initialCommentsOpen = false,
+  highlightCommentId = null,
 }) {
   const [liked, setLiked] = useState(userHasLiked);
   const [count, setCount] = useState(likeCount);
@@ -201,6 +202,7 @@ export default function PostCard({
             setCommentTotal((prev) => prev + delta)
           }
           autoFocus={focusComments}
+          highlightCommentId={highlightCommentId}
         />
       )}
 
