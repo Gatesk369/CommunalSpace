@@ -650,6 +650,28 @@ class CommentUpdateView(APIView):
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
 
+class CommentDetailView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, pk):
+        try:
+            comment = Comment.objects.select_related("author").get(
+                pk=pk,
+                is_active=True,
+                post__status=Post.ACTIVE,
+            )
+        except Comment.DoesNotExist:
+            return Response(
+                {"detail": "Comment not found."},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+
+        return Response(
+            CommentSerializer(comment, context={"request": request}).data,
+            status=status.HTTP_200_OK,
+        )
+
+
 class PostListView(APIView):
     permission_classes = [IsAuthenticated]
     pagination_class = PostCursorPagination

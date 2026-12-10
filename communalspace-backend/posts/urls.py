@@ -3,6 +3,7 @@ from django.urls import path
 from .views import (
     CommentCreateView,
     CommentDeleteView,
+    CommentDetailView,
     CommentLikeView,
     CommentRepliesView,
     CommentReplyCreateView,
@@ -51,4 +52,5 @@ urlpatterns = [
     path("reports/", ReportListView.as_view(), name="report-list"),
     path("reports/create/", ReportCreateView.as_view(), name="report-create"),
     path("reports/<int:pk>/review/", ReportReviewView.as_view(), name="report-review"),
+    path("comments/<int:pk>/", CommentDetailView.as_view(), name="comment-detail"),
 ]

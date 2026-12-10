@@ -623,6 +623,65 @@ class PostAPITests(TestCase):
     # ---------------------------------------------------------
     # COMMENTS
     # ---------------------------------------------------------
+    def test_comment_detail_returns_comment_with_parent(self):
+        self.authenticate()
+        parent = Comment.objects.create(
+            author=self.resident, post=self.post, content="parent"
+        )
+        reply = Comment.objects.create(
+            author=self.resident, post=self.post, parent=parent, content="reply"
+        )
+
+        response = self.client.get(reverse("comment-detail", kwargs={"pk": reply.id}))
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data["parent"], parent.id)
+        self.assertEqual(response.data["post"], self.post.id)
+
+    def test_comment_detail_top_level_has_no_parent(self):
+        self.authenticate()
+        comment = Comment.objects.create(
+            author=self.resident, post=self.post, content="top"
+        )
+
+        response = self.client.get(reverse("comment-detail", kwargs={"pk": comment.id}))
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertIsNone(response.data["parent"])
+
+    def test_comment_detail_404_for_removed_comment(self):
+        self.authenticate()
+        comment = Comment.objects.create(
+            author=self.resident,
+            post=self.post,
+            content="removed",
+            is_active=False,
+        )
+
+        response = self.client.get(reverse("comment-detail", kwargs={"pk": comment.id}))
+
+        self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
+
+    def test_comment_detail_404_when_post_removed(self):
+        self.authenticate()
+        comment = Comment.objects.create(
+            author=self.resident, post=self.post, content="orphaned"
+        )
+        self.post.status = Post.REMOVED
+        self.post.save()
+
+        response = self.client.get(reverse("comment-detail", kwargs={"pk": comment.id}))
+
+        self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
+
+    def test_comment_detail_requires_authentication(self):
+        comment = Comment.objects.create(
+            author=self.resident, post=self.post, content="private-ish"
+        )
+
+        response = self.client.get(reverse("comment-detail", kwargs={"pk": comment.id}))
+
+        self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
 
     def test_comments_endpoint_reply_count_excludes_removed_replies(self):
         post = Post.objects.create(

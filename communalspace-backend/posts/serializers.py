@@ -115,6 +115,7 @@ class CommentSerializer(serializers.ModelSerializer):
             "author",
             "author_name",
             "post",
+            "parent",
             "content",
             "is_active",
             "takedown_reason",
@@ -126,6 +127,7 @@ class CommentSerializer(serializers.ModelSerializer):
         read_only_fields = [
             "author",
             "post",
+            "parent",
             "is_active",
             "takedown_reason",
             "created_at",
