@@ -156,7 +156,20 @@ class PostBaseView(APIView):
 
 class PostDetailView(PostBaseView):
     def get(self, request, pk):
-        post = self.get_object(pk)
+        post = (
+            Post.objects.select_related("author", "branch", "community")
+            .prefetch_related("media")
+            .annotate(
+                like_count=Count("likes", distinct=True),
+                comment_count=Count(
+                    "comments",
+                    filter=Q(comments__is_active=True),
+                    distinct=True,
+                ),
+            )
+            .filter(pk=pk, status=Post.ACTIVE)
+            .first()
+        )
 
         if post is None:
             return Response(
@@ -164,18 +177,8 @@ class PostDetailView(PostBaseView):
                 status=status.HTTP_404_NOT_FOUND,
             )
 
-        if post.status != Post.ACTIVE:
-            return Response(
-                {"detail": "Post not found."},
-                status=status.HTTP_404_NOT_FOUND,
-            )
-
         serializer = PostSerializer(post, context={"request": request})
-
-        return Response(
-            serializer.data,
-            status=status.HTTP_200_OK,
-        )
+        return Response(serializer.data, status=status.HTTP_200_OK)
 
 
 class PostUpdateView(PostBaseView):

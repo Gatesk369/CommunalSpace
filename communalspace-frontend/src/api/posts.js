@@ -38,3 +38,7 @@ export function toggleLike(postId) {
     method: "POST",
   });
 }
+
+export function getPost(postId) {
+  return apiRequest(`/posts/${postId}/`);
+}

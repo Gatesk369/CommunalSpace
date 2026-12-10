@@ -510,6 +510,20 @@ class PostAPITests(TestCase):
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(response.data["author_name"], "Deleted User")
 
+    def test_post_detail_includes_counts(self):
+        self.authenticate(self.resident)
+        post = self.post
+        Like.objects.create(user=self.resident, post=post)
+        Comment.objects.create(post=post, author=self.resident_2, content="visible")
+        Comment.objects.create(
+            post=post, author=self.resident_2, content="removed", is_active=False
+        )
+        response = self.client.get(reverse("post-detail", args=[post.pk]))
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data["like_count"], 1)
+        self.assertEqual(response.data["comment_count"], 1)
+
     # ---------------------------------------------------------
     # POST UPDATE
     # ---------------------------------------------------------

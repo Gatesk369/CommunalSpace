@@ -2,6 +2,7 @@ import { motion } from "motion/react";
 import { formatTimeAgo } from "../utils/time";
 import { useEffect, useRef } from "react";
 import { useNotifications } from "../context/NotificationsContext";
+import { useNavigate } from "react-router-dom";
 
 function NotificationRow({ notification, onClick = () => {} }) {
   const { message, is_read, updated_at } = notification;
@@ -40,7 +41,10 @@ function NotificationRow({ notification, onClick = () => {} }) {
   );
 }
 
-export default function NotificationsPanel() {
+const NAVIGABLE_TYPES = new Set(["like", "comment"]);
+
+export default function NotificationsPanel({ onClose }) {
+  const navigate = useNavigate();
   const {
     unreadCount,
     notifications,
@@ -58,7 +62,6 @@ export default function NotificationsPanel() {
   const scrollRef = useRef(null);
   const sentinelRef = useRef(null);
 
-  // the panel's own list scrolls, so it (not the window) is the observer's root
   useEffect(() => {
     const root = scrollRef.current;
     const el = sentinelRef.current;
@@ -77,6 +80,14 @@ export default function NotificationsPanel() {
   }, [nextCursor, loading, loadingMore, loadMoreError, loadMore]);
 
   const isEmpty = notifications.length === 0;
+
+  function handleRowClick(n) {
+    markRead(n.id);
+    if (NAVIGABLE_TYPES.has(n.notification_type) && n.post) {
+      onClose();
+      navigate(`/posts/${n.post}`);
+    }
+  }
 
   return (
     <motion.div
@@ -128,7 +139,7 @@ export default function NotificationsPanel() {
           <NotificationRow
             key={n.id}
             notification={n}
-            onClick={() => markRead(n.id)}
+            onClick={() => handleRowClick(n)}
           />
         ))}
 

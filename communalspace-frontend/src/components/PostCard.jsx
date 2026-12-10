@@ -22,12 +22,14 @@ export default function PostCard({
   isBusiness = false,
   userHasLiked = false,
   currentUserId = null,
+  initialCommentsOpen = false,
 }) {
   const [liked, setLiked] = useState(userHasLiked);
   const [count, setCount] = useState(likeCount);
   const [mediaIndex, setMediaIndex] = useState(0);
   const [lightboxOpen, setLightboxOpen] = useState(false);
-  const [commentsOpen, setCommentsOpen] = useState(false);
+  const [commentsOpen, setCommentsOpen] = useState(initialCommentsOpen);
+  const [focusComments, setFocusComments] = useState(false);
   const [commentTotal, setCommentTotal] = useState(commentCount);
 
   const hasMultiple = media.length > 1;
@@ -176,7 +178,10 @@ export default function PostCard({
         </motion.button>
 
         <button
-          onClick={() => setCommentsOpen((prev) => !prev)}
+          onClick={() => {
+            setFocusComments(true);
+            setCommentsOpen((prev) => !prev);
+          }}
           className={`flex items-center gap-1.5 border-2 rounded-full px-4 py-1.5 text-sm font-semibold transition-colors ${
             commentsOpen
               ? "border-cs-orange text-cs-orange"
@@ -195,7 +200,7 @@ export default function PostCard({
           onCommentAdded={(delta = 1) =>
             setCommentTotal((prev) => prev + delta)
           }
-          autoFocus
+          autoFocus={focusComments}
         />
       )}
 

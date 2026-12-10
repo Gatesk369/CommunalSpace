@@ -7,6 +7,7 @@ import ResetPasswordPage from "./pages/ResetPasswordPage";
 import FeedPage from "./pages/FeedPage";
 import AppShell from "./components/AppShell";
 import ProtectedRoute from "./components/ProtectedRoute";
+import PostDetailPage from "./pages/PostDetailPage";
 
 export default function App() {
   return (
@@ -21,6 +22,7 @@ export default function App() {
       <Route element={<ProtectedRoute />}>
         <Route element={<AppShell />}>
           <Route path="/feed" element={<FeedPage />} />
+          <Route path="/posts/:postId" element={<PostDetailPage />} />
         </Route>
       </Route>
       <Route path="/" element={<Navigate to="/feed" replace />} />

@@ -2,7 +2,8 @@ from announcements.models import Announcement
 from businesses.models import Business, BusinessBranch, Follow
 from communities.models import Community
 from django.core.management.base import BaseCommand
-from posts.models import Post
+from notifications.models import Notification
+from posts.models import Comment, Like, Post
 
 from accounts.models import User
 
@@ -119,6 +120,20 @@ class Command(BaseCommand):
         resident.set_password("demopass123")
         resident.save()
 
+        notification_recipient, recipient_created = User.objects.get_or_create(
+            email="kamugisha.emma369@gmail.com",
+            defaults={
+                "first_name": "Emma",
+                "last_name": "Kamugisha",
+                "role": User.RESIDENT,
+                "community": community,
+                "is_active": True,
+            },
+        )
+        if recipient_created:
+            notification_recipient.set_password("demopass123")
+            notification_recipient.save()
+
         owner, _ = User.objects.get_or_create(
             email="owner@demo.com",
             defaults={
@@ -202,6 +217,126 @@ class Command(BaseCommand):
         )
         if created:
             announcement.communities.add(community)
+
+        # Engagement scenarios for Emma's account: an unread grouped like,
+        # an unread comment, an already-read like, and non-navigable alerts.
+        like_post, _ = Post.objects.get_or_create(
+            author=notification_recipient,
+            community=community,
+            post_type=Post.USER,
+            content="Has anyone seen the new notice board by the community hall?",
+            defaults={"status": Post.ACTIVE},
+        )
+        comment_post, _ = Post.objects.get_or_create(
+            author=notification_recipient,
+            community=community,
+            post_type=Post.USER,
+            content="The walkway by the market could use better lighting.",
+            defaults={"status": Post.ACTIVE},
+        )
+        read_post, _ = Post.objects.get_or_create(
+            author=notification_recipient,
+            community=community,
+            post_type=Post.USER,
+            content="I will be at the Kisaasi clean-up on Saturday.",
+            defaults={"status": Post.ACTIVE},
+        )
+
+        like_actors = [resident, admin_user, owner]
+        for actor in like_actors:
+            Like.objects.get_or_create(user=actor, post=like_post)
+        Notification.objects.update_or_create(
+            recipient=notification_recipient,
+            notification_type=Notification.LIKE,
+            post=like_post,
+            comment=None,
+            defaults={
+                "actor": like_actors[-1],
+                "actor_count": len(like_actors),
+                "message": "Sunrise and 2 others liked your post.",
+                "is_read": False,
+            },
+        )
+
+        comment, _ = Comment.objects.get_or_create(
+            author=resident,
+            post=comment_post,
+            parent=None,
+            content="I noticed that too. We should raise it at the next community meeting.",
+        )
+        Comment.objects.get_or_create(
+            author=admin_user,
+            post=comment_post,
+            parent=comment,
+            content="I'll add it to the agenda.",
+        )
+        Notification.objects.update_or_create(
+            recipient=notification_recipient,
+            notification_type=Notification.COMMENT,
+            post=comment_post,
+            comment=comment,
+            defaults={
+                "actor": resident,
+                "message": 'Amara commented: "I noticed that too. We should raise it at the next community meeting."',
+                "is_read": False,
+            },
+        )
+
+        Like.objects.get_or_create(user=resident, post=read_post)
+        Notification.objects.update_or_create(
+            recipient=notification_recipient,
+            notification_type=Notification.LIKE,
+            post=read_post,
+            comment=None,
+            defaults={
+                "actor": resident,
+                "actor_count": 1,
+                "message": "Amara liked your post.",
+                "is_read": True,
+            },
+        )
+
+        business, _ = Business.objects.get_or_create(
+            name="Emma's Community Crafts",
+            defaults={
+                "owner": notification_recipient,
+                "community": community,
+                "status": Business.APPROVED,
+                "category": Business.OTHER,
+            },
+        )
+        Notification.objects.update_or_create(
+            recipient=notification_recipient,
+            notification_type=Notification.BUSINESS_APPROVAL,
+            business=business,
+            post=None,
+            comment=None,
+            defaults={
+                "actor": admin_user,
+                "message": "Your business Emma's Community Crafts has been approved.",
+                "is_read": False,
+            },
+        )
+        Notification.objects.update_or_create(
+            recipient=notification_recipient,
+            notification_type=Notification.ANNOUNCEMENT,
+            announcement=announcement,
+            post=None,
+            comment=None,
+            defaults={
+                "actor": admin_user,
+                "message": "New announcement: Power shut off this week.",
+                "is_read": False,
+            },
+        )
+
+        Post.objects.get_or_create(
+            author=notification_recipient,
+            community=community,
+            post_type=Post.USER,
+            content="Seed scenario: post removed by a moderator.",
+            defaults={"status": Post.REMOVED},
+        )
 
         self.stdout.write(self.style.SUCCESS("Demo data seeded successfully."))
         self.stdout.write("  Resident login: resident@demo.com / demopass123")

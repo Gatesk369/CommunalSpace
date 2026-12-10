@@ -133,7 +133,9 @@ export default function Navbar1() {
             </button>
 
             <AnimatePresence>
-              {notifOpen && <NotificationsPanel />}
+              {notifOpen && (
+                <NotificationsPanel onClose={() => setNotifOpen(false)} />
+              )}
             </AnimatePresence>
           </div>
 
