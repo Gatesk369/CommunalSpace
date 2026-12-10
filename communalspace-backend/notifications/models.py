@@ -28,6 +28,11 @@ class Notification(models.Model):
         blank=True,
         related_name="+",
     )
+    actors = models.ManyToManyField(
+        "accounts.User",
+        blank=True,
+        related_name="+",
+    )
     notification_type = models.CharField(
         max_length=30, choices=NOTIFICATION_TYPE_CHOICES
     )

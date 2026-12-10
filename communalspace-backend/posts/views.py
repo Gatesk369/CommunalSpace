@@ -251,6 +251,75 @@ class PostDeleteView(PostBaseView):
         )
 
 
+def like_message(actor, count):
+    if actor is None:  # legacy rows whose liker we can't name
+        return (
+            "Someone liked your post."
+            if count == 1
+            else f"{count} people liked your post."
+        )
+    if count <= 1:
+        return f"{actor.first_name} liked your post."
+    others = count - 1
+    return f"{actor.first_name} and {others} other{'s' if others != 1 else ''} liked your post."
+
+
+def add_like_notification(post, actor):
+    notification = Notification.objects.filter(
+        recipient=post.author,
+        notification_type=Notification.LIKE,
+        post=post,
+        is_read=False,
+    ).first()
+
+    if notification is None:
+        notification = Notification.objects.create(
+            recipient=post.author,
+            actor=actor,
+            notification_type=Notification.LIKE,
+            post=post,
+            message=like_message(actor, 1),
+        )
+        notification.actors.add(actor)
+        return
+
+    if notification.actors.filter(pk=actor.pk).exists():
+        return  # this person is already counted
+
+    notification.actors.add(actor)
+    notification.actor = actor
+    notification.actor_count += 1
+    notification.message = like_message(actor, notification.actor_count)
+    notification.save()  # bumps updated_at on purpose: a new like surfaces it
+
+
+def remove_like_notification(post, actor):
+    notification = Notification.objects.filter(
+        recipient=post.author,
+        notification_type=Notification.LIKE,
+        post=post,
+        is_read=False,
+        actors=actor,
+    ).first()
+
+    if notification is None:
+        return  # nothing unread to retract (already read, or never created)
+
+    notification.actors.remove(actor)
+    notification.actor_count -= 1
+
+    if notification.actor_count <= 0:
+        notification.delete()
+        return
+
+    if notification.actor_id == actor.pk:
+        notification.actor = notification.actors.first()  # None for legacy rows
+
+    notification.message = like_message(notification.actor, notification.actor_count)
+    # update_fields keeps updated_at, so an unlike doesn't bump it up the list
+    notification.save(update_fields=["actor", "actor_count", "message"])
+
+
 class PostLikeView(APIView):
     permission_classes = [IsAuthenticated]
 
@@ -274,11 +343,11 @@ class PostLikeView(APIView):
         if like:
             like.delete()
 
+            if post.author and post.author != request.user:
+                remove_like_notification(post, request.user)
+
             return Response(
-                {
-                    "detail": "Post unliked.",
-                    "liked": False,
-                },
+                {"detail": "Post unliked.", "liked": False},
                 status=status.HTTP_200_OK,
             )
 
@@ -288,26 +357,7 @@ class PostLikeView(APIView):
         )
 
         if post.author and post.author != request.user:
-            notification = Notification.objects.filter(
-                recipient=post.author,
-                notification_type=Notification.LIKE,
-                post=post,
-                is_read=False,
-            ).first()
-
-            if notification:
-                notification.actor = request.user
-                notification.actor_count += 1
-                notification.message = f"{request.user.first_name} and {notification.actor_count - 1} others liked your post."
-                notification.save()
-            else:
-                Notification.objects.create(
-                    recipient=post.author,
-                    actor=request.user,
-                    notification_type=Notification.LIKE,
-                    post=post,
-                    message=f"{request.user.first_name} liked your post.",
-                )
+            add_like_notification(post, request.user)
 
         return Response(
             {

@@ -49,6 +49,16 @@ class PostAPITests(TestCase):
             is_active=True,
         )
 
+        self.resident_3 = User.objects.create_user(
+            email="resident3@example.com",
+            password="password123",
+            first_name="Jamis",
+            last_name="Resident",
+            role=User.RESIDENT,
+            community=self.community_2,
+            is_active=True,
+        )
+
         self.business_owner = User.objects.create_user(
             email="business@example.com",
             password="password123",
@@ -1587,6 +1597,15 @@ class LikeCommentNotificationTests(TestCase):
             content="Test post",
         )
 
+    def _toggle_like(self, liker):
+        self.client.force_authenticate(user=liker)
+        return self.client.post(reverse("post-like", args=[self.post.pk]))
+
+    def _like_notifications(self):
+        return Notification.objects.filter(
+            recipient=self.post_author, notification_type=Notification.LIKE
+        )
+
     def authenticate(self, user):
         self.client.force_authenticate(user=user)
 
@@ -1622,17 +1641,11 @@ class LikeCommentNotificationTests(TestCase):
             ).exists()
         )
 
-    def test_unliking_does_not_delete_notification(self):
-        self.authenticate(self.liker_1)
+    def test_unliking_removes_unread_notification(self):
+        self._toggle_like(self.liker_1)
+        self._toggle_like(self.liker_1)  # unlike
 
-        self.client.post(reverse("post-like", kwargs={"pk": self.post.id}))
-        self.client.post(reverse("post-like", kwargs={"pk": self.post.id}))  # unlike
-
-        self.assertTrue(
-            Notification.objects.filter(
-                recipient=self.post_author, notification_type=Notification.LIKE
-            ).exists()
-        )
+        self.assertFalse(self._like_notifications().exists())
 
     def test_second_like_groups_into_existing_notification(self):
         self.authenticate(self.liker_1)
@@ -1698,6 +1711,47 @@ class LikeCommentNotificationTests(TestCase):
         )
 
         self.assertEqual(notifications.count(), 2)
+
+    def test_like_unlike_like_counts_once(self):
+        self._toggle_like(self.liker_1)  # like
+        self._toggle_like(self.liker_1)  # unlike
+        self._toggle_like(self.liker_1)  # like again
+
+        notes = self._like_notifications()
+        self.assertEqual(notes.count(), 1)
+        self.assertEqual(notes[0].actor_count, 1)
+        self.assertEqual(notes[0].message, "Liker liked your post.")
+
+    def test_two_likers_aggregate(self):
+        self._toggle_like(self.liker_1)
+        self._toggle_like(self.liker_2)
+
+        note = self._like_notifications().get()
+        self.assertEqual(note.actor_count, 2)
+        self.assertEqual(note.actor, self.liker_2)
+        self.assertEqual(note.message, "Liker and 1 other liked your post.")
+
+    def test_unlike_by_one_of_two_keeps_the_other(self):
+        self._toggle_like(self.liker_1)
+        self._toggle_like(self.liker_2)
+        self._toggle_like(self.liker_2)  # liker_2 unlikes
+
+        note = self._like_notifications().get()
+        self.assertEqual(note.actor_count, 1)
+        self.assertEqual(note.actor, self.liker_1)
+        self.assertEqual(note.message, "Liker liked your post.")
+
+    def test_unlike_does_not_touch_a_read_notification(self):
+        self._toggle_like(self.liker_1)
+        note = self._like_notifications().get()
+        note.is_read = True
+        note.save()
+
+        self._toggle_like(self.liker_1)  # unlike
+
+        note.refresh_from_db()
+        self.assertEqual(note.actor_count, 1)
+        self.assertEqual(self._like_notifications().count(), 1)
 
     # ---------------------------------------------------------
     # COMMENT NOTIFICATIONS
